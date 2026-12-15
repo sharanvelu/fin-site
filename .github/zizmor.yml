@@ -1,0 +1,8 @@
+rules:
+  self-repository:
+    ignore:
+      # actionlint does not yet accept the '$/...' syntax suggested by this audit.
+      - build-check.yml:67
+      - code-style.yml:75
+      - static-code-analyze.yml:74
+      - tests.yml:75

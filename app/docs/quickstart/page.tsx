@@ -65,7 +65,7 @@ REDIS_HOST=fin_redis`}
         <Code>laravel</Code>, <Code>mysql</Code>, and <Code>redis</Code> plugs
         from your <Code>.env</Code> aren&apos;t installed and asks{" "}
         <Code>Do you want to install them to proceed?</Code> Accept (the default
-        is Yes) and it fetches each from the plug catalog into{" "}
+        is Yes) and it fetches each from the plug registry into{" "}
         <Code>~/.fin/plugs</Code>, then continues — no separate{" "}
         <Code>fin plugs install</Code> step needed.
       </Callout>

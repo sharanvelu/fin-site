@@ -47,7 +47,7 @@ export default function TroubleshootingPage() {
         plug in <Code>FIN_PLUGS</Code> is installed before starting anything. If
         any are missing it warns{" "}
         <Code>&quot;These plugs are not installed: &lt;names&gt;&quot;</Code>{" "}
-        and offers to install them from the plug catalog (defaults to Yes) —
+        and offers to install them from the plug registry (defaults to Yes) —
         accept and it installs them into <Code>~/.fin/plugs</Code> and
         continues. Decline and it aborts (exit code <Code>1</Code>) with a{" "}
         <Code>Plugs Not Installed</Code> panel listing the exact{" "}
@@ -60,6 +60,55 @@ export default function TroubleshootingPage() {
         </Code>
         ), check <Code>fin plugs list</Code> and confirm the plug file exists in
         your plugs dir (<Code>~/.fin/plugs/&lt;name&gt;.py</Code>).
+      </P>
+
+      <H2 id="registry">Could not reach the plug registry</H2>
+      <P>
+        <Code>fin plugs search</Code>, <Code>install</Code>, <Code>update</Code>{" "}
+        and <Code>rollback --version</Code> talk to the plug registry at{" "}
+        <Code>https://fin.sharan.dev</Code> (override with{" "}
+        <Code>FIN_PLUGS_REGISTRY_URL</Code>). A <Code>Network Error</Code> panel
+        means the registry could not be reached or answered with an HTTP error —
+        check your connection and retry; HTTP <Code>429</Code> means too many
+        requests, so wait a minute. Every download is verified against the
+        version&apos;s sha256, and a mismatch is reported as a corrupt download
+        rather than installed.
+      </P>
+
+      <H2 id="certificates">
+        Certificate Error behind a corporate VPN or proxy
+      </H2>
+      <P>
+        TLS-inspecting proxies (Zscaler, Netskope, …) re-sign HTTPS traffic with
+        their own root CA. Fin checks the registry&apos;s certificate against
+        your <strong>operating system&apos;s</strong> trust store — the Keychain
+        on macOS, the certificate store on Windows, the system CA bundle on
+        Linux — so if your browser trusts the proxy, Fin does too, with no
+        setup.
+      </P>
+      <P>
+        If you still see{" "}
+        <Code>
+          &quot;The plug registry … presented a certificate Fin does not
+          trust&quot;
+        </Code>
+        , the proxy&apos;s CA isn&apos;t in the OS store. Save its root CA
+        certificate (<Code>.crt</Code> or <Code>.pem</Code>) into{" "}
+        <Code>~/.fin/certs</Code> and retry — Fin trusts those in addition to
+        the OS store. The same folder is installed into opted-in app containers
+        (<Code>install_certs=True</Code>, e.g. the Laravel plug) on every{" "}
+        <Code>fin up</Code>, so code inside the container trusts the proxy too.
+      </P>
+
+      <H2 id="rollback">A plug update broke something</H2>
+      <P>
+        Every plug file that <Code>fin plugs update</Code>, <Code>install</Code>{" "}
+        or <Code>rollback</Code> replaces is kept in{" "}
+        <Code>~/.fin/plug-history</Code> (the last 10 per plug). Run{" "}
+        <Code>fin plugs rollback &lt;name&gt;</Code> to restore the previous
+        file — it works offline — or pin a registry version with{" "}
+        <Code>fin plugs rollback &lt;name&gt; --version=X</Code>.{" "}
+        <Code>fin plugs info &lt;name&gt;</Code> lists the versions kept.
       </P>
 
       <H2 id="image-pull">Image Pull Failed</H2>

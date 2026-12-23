@@ -94,28 +94,31 @@ export default function PlugsPage() {
       <CodeBlock
         lang="bash"
         prompt
-        code={`fin plugs list                 # installed plugs and their commands
-fin plugs info laravel         # one plug's metadata and path
+        code={`fin plugs list                 # installed plugs, versions and commands
+fin plugs info laravel         # metadata, path and kept versions
 fin plugs search <query>       # search the plug registry (with versions)
 fin plugs install <name>       # install the latest (or a git URL)
 fin plugs install postgres --version=17.12   # install a specific version
 fin plugs update [name]        # update to the latest (or --version=X)
-fin plugs rollback <name>      # restore the version an update replaced
+fin plugs rollback <name>      # restore the file an update replaced
 fin plugs uninstall <name>     # remove an installed plug`}
       />
       <P>
-        A SQLite registry at <Code>~/.fin/registry.db</Code> caches plug
-        metadata for fast lookups; it refreshes automatically whenever you list
-        plugs.
+        A local SQLite index at <Code>~/.fin/registry.db</Code> caches
+        installed-plug metadata for fast lookups; it refreshes automatically
+        whenever you list plugs. Every plug file that an install, update or
+        rollback replaces is kept in <Code>~/.fin/plug-history</Code> (the last
+        10 per plug), so <Code>fin plugs rollback</Code> works offline and for
+        git-installed plugs too.
       </P>
 
       <Callout kind="tip" title="fin up installs missing plugs for you">
         Before starting anything, <Code>fin up</Code> checks that the{" "}
         <Code>FIN_APP</Code> plug and every plug in <Code>FIN_PLUGS</Code> is
-        installed. If any are missing it offers to install them from the catalog
-        (defaults to Yes) and then continues — decline and it aborts, listing
-        the exact <Code>fin plugs install &lt;name&gt;</Code> commands to run
-        yourself.
+        installed. If any are missing it offers to install them from the
+        registry (defaults to Yes) and then continues — decline and it aborts,
+        listing the exact <Code>fin plugs install &lt;name&gt;</Code> commands
+        to run yourself.
       </Callout>
 
       <H2 id="available">Available plugs</H2>

@@ -137,27 +137,38 @@ export const COMMAND_GROUPS: CommandGroup[] = [
   },
   {
     group: "Plugs",
-    blurb: "Discover and manage installed plugs.",
+    blurb:
+      "Discover, install and version plugs. Catalog plugs come from the plug registry (FIN_PLUGS_REGISTRY_URL); every replaced plug file is kept in ~/.fin/plug-history (last 10 per plug) so it can be rolled back.",
     commands: [
       {
         name: "plugs list",
         aliases: "ls",
-        desc: "List installed plugs and their commands.",
+        desc: "List installed plugs (name, version, type, commands).",
       },
       {
         name: "plugs info",
         args: "<name>",
-        desc: "Show one plug's metadata and path.",
+        desc: "Show one installed plug's metadata, path and version history.",
       },
       {
         name: "plugs search",
         args: "<query>",
-        desc: "Search the remote plug catalog by name/description.",
+        desc: "Search the plug registry by name/description, with each plug's available versions.",
       },
       {
         name: "plugs install",
-        args: "<name|git-url>",
-        desc: "Install a plug by catalog name (e.g. laravel) or from a git URL.",
+        args: "<name|git-url> [--version=X]",
+        desc: "Install a plug by registry name (e.g. laravel) — the latest version, or a specific one with --version — or from a git URL. Downloads are checksum-verified.",
+      },
+      {
+        name: "plugs update",
+        args: "[name] [--version=X]",
+        desc: "Update a catalog plug to the latest version (or move it to --version, up or down). With no name, updates every catalog plug.",
+      },
+      {
+        name: "plugs rollback",
+        args: "<name> [--version=X]",
+        desc: "Restore the plug file replaced most recently (works offline and for git plugs), or install registry version X with --version.",
       },
       {
         name: "plugs uninstall",
@@ -246,6 +257,11 @@ export const PROJECT_ENV: EnvVar[] = [
       "The host the app is routed at (e.g. myapp.localhost). Drives Traefik routing.",
   },
   {
+    name: "FIN_ADDITIONAL_HOSTS",
+    meaning:
+      "Comma-separated extra hosts routed to the same app container (e.g. app2.localhost,app3.test). Only applies when FIN_SITE is set — it supplements FIN_SITE, never replaces it. Wildcards (*.) work per host.",
+  },
+  {
     name: "FIN_CONTAINER_NAME",
     meaning:
       "Override the project name (defaults to the cwd basename, lowercased).",
@@ -304,7 +320,8 @@ export const PLUG_CONTAINER_ENV: EnvVar[] = [
 export const SYSTEM_ENV: EnvVar[] = [
   {
     name: "FIN_DATA_DIR",
-    meaning: "Per-user data dir — holds config, registry, certs, and plugs.",
+    meaning:
+      "Per-user data dir — holds config.json, registry.db, certs/, plugs/ and plug-history/.",
     default: "~/.fin",
   },
   {
@@ -351,7 +368,7 @@ export const HIGHLIGHTS = [
   },
   {
     title: "Plugin-driven",
-    body: "Apps and services are plugs: small declarative Python classes that describe containers and contribute commands. Catalog plugs cover Laravel, Django, MySQL, PostgreSQL, Redis and MinIO.",
+    body: "Apps and services are plugs: small declarative Python classes that describe containers and contribute commands. The plug registry carries versioned plugs for Laravel, Django, MySQL, MariaDB, PostgreSQL, MongoDB, SQL Server, Redis, OpenSearch, MinIO and more.",
     icon: "plug",
   },
   {

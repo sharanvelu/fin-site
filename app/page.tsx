@@ -156,9 +156,10 @@ fin ps`}
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-fg-muted">
             Every app type and service is a <em>plug</em> — a small declarative
-            class that describes containers and contributes commands. Catalog
-            plugs cover Laravel, Django, MySQL, PostgreSQL, Redis and MinIO.
-            Write your own in a few lines of Python.
+            class that describes containers and contributes commands. The plug
+            registry carries versioned plugs for Laravel, Django, MySQL,
+            PostgreSQL, MongoDB, Redis, OpenSearch, MinIO and more. Write your
+            own in a few lines of Python.
           </p>
           <div className="mt-7 flex flex-wrap justify-center gap-3">
             <Link

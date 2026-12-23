@@ -16,7 +16,7 @@ describe("PLUGS", () => {
     for (const plug of PLUGS) {
       expect(plug.title).not.toBe("");
       expect(plug.summary).not.toBe("");
-      expect(plug.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(plug.version).toMatch(/^\d+\.\d+(\.\d+)?$/);
       expect(plug.overview.length).toBeGreaterThan(0);
       expect(plug.containers.length).toBeGreaterThan(0);
     }

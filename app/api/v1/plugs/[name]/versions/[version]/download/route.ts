@@ -10,7 +10,7 @@ import { registryLimits } from "@/lib/registry-limits";
  */
 export async function GET(
   _request: Request,
-  ctx: RouteContext<"/api/v1/plugs/[name]/versions/[version]/download">,
+  ctx: { params: Promise<{ name: string; version: string }> },
 ) {
   try {
     const { name, version } = await ctx.params;

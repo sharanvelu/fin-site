@@ -8,7 +8,7 @@ import {
 /** GET /api/v1/plugs/{name}/versions/{version|latest} — one version + its download URL. */
 export async function GET(
   request: Request,
-  ctx: RouteContext<"/api/v1/plugs/[name]/versions/[version]">,
+  ctx: { params: Promise<{ name: string; version: string }> },
 ) {
   try {
     const { name, version } = await ctx.params;

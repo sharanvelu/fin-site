@@ -9,7 +9,7 @@ import {
   withClientAuth,
 } from "@/lib/registry-api";
 
-type Ctx = RouteContext<"/api/v1/plugs/[name]/versions">;
+type Ctx = { params: Promise<{ name: string }> };
 
 /** GET /api/v1/plugs/{name}/versions — installable versions, newest first. */
 export async function GET(request: Request, ctx: Ctx) {

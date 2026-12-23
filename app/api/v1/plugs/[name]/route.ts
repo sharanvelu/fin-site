@@ -8,7 +8,7 @@ import {
 /** GET /api/v1/plugs/{name} — a plug and its installable versions, newest first. */
 export async function GET(
   request: Request,
-  ctx: RouteContext<"/api/v1/plugs/[name]">,
+  ctx: { params: Promise<{ name: string }> },
 ) {
   try {
     const { name } = await ctx.params;

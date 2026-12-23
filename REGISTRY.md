@@ -11,31 +11,34 @@ registry pages in the admin panel.
 fin-plugs master ──(scripts/publish_plugs.py, API client)──► POST /api/v1/plugs/{name}/versions
                                                                  ├► NeonDB: plugs, plug_versions, audit_logs
                                                                  └► Neon Object Storage: plugs/{name}/{version}/{name}.py
-fin plugs search|install|update ──► GET /api/v1/plugs/… ──► the plug file (…/file)
+fin plugs search|install|update ──► GET /api/v1/plugs/… ──► the plug source as JSON (…/source)
 editors / admins ──(OIDC)──► /ap/plugs, /ap/clients, /ap/audit
 ```
 
 ## Public API (no auth, CDN-cacheable)
 
-| Endpoint                                                       | Returns                                                                                                                                                                 |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/plugs?q=&type=`                                   | `{plugs: [{name, type, description, commands, latest_version, updated_at}]}` — plugs with an installable version; `q` matches name/description, `type` filters          |
-| `GET /api/v1/plugs/{name}`                                     | the plug plus `versions: [{version, published_at, sha256, size, yanked, file_url, download_url}]`, newest first (`?include_yanked=1` adds yanked ones)                  |
-| `GET /api/v1/plugs/{name}/versions`                            | `{name, latest_version, versions}`                                                                                                                                      |
-| `GET /api/v1/plugs/{name}/versions/{version\|latest}`          | `{name, version, type, description, commands, sha256, size, published_at, yanked, yank_reason, file, file_url, download_url}`                                           |
-| `GET /api/v1/plugs/{name}/versions/{version\|latest}/file`     | the plug file itself (`text/x-python`), from this origin; an exact version is `immutable`-cached, `latest` is a `302` to it; `X-Plug-Version` / `X-Plug-Sha256` headers |
-| `GET /api/v1/plugs/{name}/versions/{version\|latest}/download` | `302` to a presigned object URL (`REGISTRY_DOWNLOAD_TTL_SECONDS`); `X-Plug-Version` / `X-Plug-Sha256` headers                                                           |
+| Endpoint                                                       | Returns                                                                                                                                                                     |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/plugs?q=&type=`                                   | `{plugs: [{name, type, description, commands, latest_version, updated_at}]}` — plugs with an installable version; `q` matches name/description, `type` filters              |
+| `GET /api/v1/plugs/{name}`                                     | the plug plus `versions: [{version, published_at, sha256, size, yanked, source_url, file_url, download_url}]`, newest first (`?include_yanked=1` adds yanked ones)          |
+| `GET /api/v1/plugs/{name}/versions`                            | `{name, latest_version, versions}`                                                                                                                                          |
+| `GET /api/v1/plugs/{name}/versions/{version\|latest}`          | `{name, version, type, description, commands, sha256, size, published_at, yanked, yank_reason, file, source_url, file_url, download_url}`                                   |
+| `GET /api/v1/plugs/{name}/versions/{version\|latest}/source`   | `{name, version, sha256, size, source}` (JSON); an exact version is `immutable`-cached, `latest` is a `302` to it                                                           |
+| `GET /api/v1/plugs/{name}/versions/{version\|latest}/file`     | the plug file itself (inline `text/plain`), from this origin; an exact version is `immutable`-cached, `latest` is a `302` to it; `X-Plug-Version` / `X-Plug-Sha256` headers |
+| `GET /api/v1/plugs/{name}/versions/{version\|latest}/download` | `302` to a presigned object URL (`REGISTRY_DOWNLOAD_TTL_SECONDS`); `X-Plug-Version` / `X-Plug-Sha256` headers                                                               |
 
 Errors are `{"error": {"code", "message", "details?"}}` with a matching
 status. Versions order like fin-plugs' `scripts/plug_versions.py`:
 `8.12.2 < 8.12.2-1 < 8.12.3`. A **yanked** version leaves lists and `latest`,
 but an exact version still resolves, so pinned installs keep working. Clients
-should check the downloaded file against `sha256`. Version responses carry
-both `file_url` and `download_url`: clients should use `file_url`. It is
-served from the registry's own origin, because corporate proxies often block
-the object store's host that `download_url` redirects to. The registry
-verifies each stored file against its recorded sha256 before serving it, and
-the CDN caches it, so storage is read about once per version.
+should check the downloaded file against `sha256`. Version responses carry `source_url`, `file_url` and `download_url`.
+Clients should use `source_url`: it returns the source inside JSON from the
+registry's own origin. Corporate proxies block the object store's host that
+`download_url` redirects to, and TLS-inspecting proxies (e.g. Zscaler's Cloud
+Sandbox) hold back file downloads like `/file` for minutes of analysis, but
+they pass API JSON straight through. The registry verifies each stored file
+against its recorded sha256 before serving it, and the CDN caches it, so
+storage is read about once per version.
 
 ## Private API: publishing
 

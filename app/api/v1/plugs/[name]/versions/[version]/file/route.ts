@@ -32,8 +32,10 @@ export async function GET(
     const body = await readVersionFile(objectStore(), plug, row);
     return new Response(Buffer.from(body), {
       headers: {
-        "Content-Type": "text/x-python; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${plug.name}.py"`,
+        // Inline plain text, not an attachment: proxies sandbox "file
+        // downloads" (clients should prefer the JSON /source endpoint).
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Disposition": `inline; filename="${plug.name}.py"`,
         "Cache-Control": "public, max-age=31536000, immutable",
         ETag: `"${row.sha256}"`,
         "X-Plug-Version": row.version,

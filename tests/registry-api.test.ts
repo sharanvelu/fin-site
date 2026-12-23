@@ -24,6 +24,8 @@ const downloadRoute =
   await import("@/app/api/v1/plugs/[name]/versions/[version]/download/route");
 const fileRoute =
   await import("@/app/api/v1/plugs/[name]/versions/[version]/file/route");
+const sourceRoute =
+  await import("@/app/api/v1/plugs/[name]/versions/[version]/source/route");
 
 const BASE = "https://fin.test";
 const ctx = <T>(params: T) => ({ params: Promise.resolve(params) });
@@ -96,6 +98,7 @@ describe("registry API routes", () => {
       version: "8.12.2",
       commands: ["cli", "shell"],
       file: "redis.py",
+      source_url: `${BASE}/api/v1/plugs/redis/versions/8.12.2/source`,
       file_url: `${BASE}/api/v1/plugs/redis/versions/8.12.2/file`,
       download_url: `${BASE}/api/v1/plugs/redis/versions/8.12.2/download`,
     });
@@ -276,7 +279,8 @@ describe("registry API routes", () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(
       plugSource("redis", "8.12.2"),
     );
-    expect(file.headers.get("content-type")).toContain("text/x-python");
+    expect(file.headers.get("content-type")).toContain("text/plain");
+    expect(file.headers.get("content-disposition")).toContain("inline");
     expect(file.headers.get("cache-control")).toContain("immutable");
     expect(file.headers.get("x-plug-version")).toBe("8.12.2");
     const sha = file.headers.get("x-plug-sha256");
@@ -311,5 +315,41 @@ describe("registry API routes", () => {
     );
     expect(res.status).toBe(500);
     expect((await res.json()).error.code).toBe("integrity");
+  });
+
+  it("serves the plug source inside JSON, verified and immutable", async () => {
+    await publish("redis", "8.12.2");
+    await publish("redis", "8.12.3");
+
+    const res = await sourceRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "8.12.2" }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(res.headers.get("cache-control")).toContain("immutable");
+    const body = await res.json();
+    expect(body).toMatchObject({ name: "redis", version: "8.12.2" });
+    expect(body.source).toBe(
+      new TextDecoder().decode(plugSource("redis", "8.12.2")),
+    );
+    expect(body.sha256).toBe(res.headers.get("x-plug-sha256"));
+
+    const latest = await sourceRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "latest" }),
+    );
+    expect(latest.status).toBe(302);
+    expect(latest.headers.get("location")).toBe(
+      `${BASE}/api/v1/plugs/redis/versions/8.12.3/source`,
+    );
+
+    const [key] = [...store.objects.keys()].filter((k) => k.includes("8.12.2"));
+    store.objects.get(key)!.body = plugSource("redis", "8.12.2", " # changed");
+    const corrupt = await sourceRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "8.12.2" }),
+    );
+    expect(corrupt.status).toBe(500);
   });
 });

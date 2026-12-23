@@ -54,6 +54,11 @@ export function errorResponse(error: unknown): Response {
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
+/** The plug source inside JSON — what clients install from (proxy-safe). */
+export function sourceUrl(origin: string, name: string, version: string) {
+  return `${origin}/api/v1/plugs/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/source`;
+}
+
 /** The plug file, served by the registry itself (immutable per version). */
 export function fileUrl(origin: string, name: string, version: string) {
   return `${origin}/api/v1/plugs/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/file`;
@@ -88,6 +93,7 @@ export function serializeVersion(origin: string, plug: PlugRow, v: VersionRow) {
     yanked: v.yanked_at !== null,
     yank_reason: v.yank_reason,
     file: `${plug.name}.py`,
+    source_url: sourceUrl(origin, plug.name, v.version),
     file_url: fileUrl(origin, plug.name, v.version),
     download_url: downloadUrl(origin, plug.name, v.version),
   };
@@ -104,6 +110,7 @@ export function serializeVersionList(
     sha256: v.sha256,
     size: v.size_bytes,
     yanked: v.yanked_at !== null,
+    source_url: sourceUrl(origin, plug.name, v.version),
     file_url: fileUrl(origin, plug.name, v.version),
     download_url: downloadUrl(origin, plug.name, v.version),
   }));

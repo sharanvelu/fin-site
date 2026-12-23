@@ -3,8 +3,10 @@
  *
  * Single source of truth for the plug catalog pages (/docs/plugs and
  * /docs/plugs/<plug>). Values mirror the fin-plugs repo — each entry is read
- * straight from plugs/<slug>.py (env_spec, commands, ContainerSpec) and
- * catalog.json. Keep them truthful to the actual plug source.
+ * straight from plugs/<slug>.py (env_spec, commands, ContainerSpec). Keep
+ * them truthful to the actual plug source. The list of available plugs and
+ * versions on /docs/plugs comes live from the registry API instead
+ * (components/RegistryPlugList.tsx).
  */
 
 export type PlugCommandRef = {

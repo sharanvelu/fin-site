@@ -99,6 +99,13 @@ export const REGISTRY_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS plug_versions_order_idx
     ON plug_versions (plug_id, version_base DESC, version_revision DESC)`,
+  // Per-version docs: the plug's README.md and its generated manifest.json,
+  // stored next to the plug file. NULL for versions published without docs.
+  `ALTER TABLE plug_versions ADD COLUMN IF NOT EXISTS docs_key TEXT`,
+  `ALTER TABLE plug_versions ADD COLUMN IF NOT EXISTS docs_sha256 TEXT`,
+  `ALTER TABLE plug_versions ADD COLUMN IF NOT EXISTS docs_size INTEGER`,
+  `ALTER TABLE plug_versions ADD COLUMN IF NOT EXISTS manifest_key TEXT`,
+  `ALTER TABLE plug_versions ADD COLUMN IF NOT EXISTS manifest_sha256 TEXT`,
   `CREATE TABLE IF NOT EXISTS audit_logs (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -32,6 +32,259 @@ export function objectKey(name: string, version: string): string {
   return `plugs/${name}/${version}/${name}.py`;
 }
 
+/** Object-store key of a plug version's docs (its README.md). */
+export function docsKey(name: string, version: string): string {
+  return `plugs/${name}/${version}/README.md`;
+}
+
+/** Object-store key of a plug version's generated manifest. */
+export function manifestKey(name: string, version: string): string {
+  return `plugs/${name}/${version}/manifest.json`;
+}
+
+export const MAX_DOCS_BYTES = 256 * 1024;
+export const MAX_MANIFEST_BYTES = 64 * 1024;
+
+/* ---------- docs (README.md) --------------------------------------------- */
+
+export type DocsFrontmatter = { title: string; summary: string };
+
+/**
+ * Split a plug README into its frontmatter (`---` / `key: value` lines /
+ * `---`) and body. Only flat `key: value` pairs are read; values may be
+ * wrapped in matching quotes. Returns null when there is no frontmatter.
+ */
+export function parseFrontmatter(
+  markdown: string,
+): { data: Record<string, string>; body: string } | null {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(markdown);
+  if (!match) return null;
+  const data: Record<string, string> = {};
+  for (const line of match[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    let value = kv[2].trim();
+    if (
+      value.length >= 2 &&
+      (value[0] === '"' || value[0] === "'") &&
+      value.at(-1) === value[0]
+    ) {
+      value = value.slice(1, -1);
+    }
+    data[kv[1]] = value;
+  }
+  return { data, body: markdown.slice(match[0].length) };
+}
+
+/** Markdown with fenced code blocks and inline code spans blanked out. */
+function proseOnly(body: string): { text: string; unclosedFence: boolean } {
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (const line of body.split(/\r?\n/)) {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) {
+        fence = null;
+      }
+      continue;
+    }
+    if (marker) {
+      fence = marker;
+      continue;
+    }
+    out.push(line.replace(/(`+)[^`]*?\1/g, ""));
+  }
+  return { text: out.join("\n"), unclosedFence: fence !== null };
+}
+
+/**
+ * Problems with an uploaded README; empty when it is valid UTF-8 with a
+ * `title` + `summary` frontmatter, closed code fences, and no raw HTML
+ * (put placeholders like `<name>` in backticks). The docs site renders a
+ * Markdown subset as text only, so this catches authoring mistakes early.
+ */
+export function checkDocs(bytes: Uint8Array): {
+  problems: string[];
+  frontmatter: DocsFrontmatter | null;
+} {
+  let markdown: string;
+  try {
+    markdown = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { problems: ["docs are not valid UTF-8"], frontmatter: null };
+  }
+  const parsed = parseFrontmatter(markdown);
+  if (!parsed) {
+    return {
+      problems: [
+        "docs must start with a --- frontmatter block (title, summary)",
+      ],
+      frontmatter: null,
+    };
+  }
+  const problems: string[] = [];
+  const title = parsed.data.title ?? "";
+  const summary = parsed.data.summary ?? "";
+  if (!title || title.length > 100) {
+    problems.push("frontmatter title is required, at most 100 characters");
+  }
+  if (!summary || summary.length > MAX_DESCRIPTION) {
+    problems.push(
+      `frontmatter summary is required, at most ${MAX_DESCRIPTION} characters`,
+    );
+  }
+  const { text, unclosedFence } = proseOnly(parsed.body);
+  if (unclosedFence) problems.push("a fenced code block is never closed");
+  const html = /<[A-Za-z!/][^>\n]*>?/.exec(text);
+  if (html) {
+    problems.push(
+      `raw HTML is not allowed (found '${html[0].slice(0, 40)}'); wrap placeholders in backticks`,
+    );
+  }
+  return {
+    problems,
+    frontmatter: problems.length ? null : { title, summary },
+  };
+}
+
+/* ---------- manifest (generated from the plug by fin-plugs) -------------- */
+
+export type ManifestEnvVar = {
+  name: string;
+  required: boolean;
+  default: string | null;
+  choices: string[] | null;
+  type: string;
+  description: string;
+};
+
+export type ManifestCommand = {
+  name: string;
+  help: string;
+  aliases: string[];
+};
+
+export type ManifestContainer = {
+  service: string;
+  container_name: string | null;
+  image: string;
+  /** `host:container/protocol`, or `container/protocol` when unpublished. */
+  ports: string[];
+  /** `host:container:mode`. */
+  volumes: string[];
+  web_port: number | null;
+  workdir_mount: string | null;
+};
+
+/** What fin-plugs' scripts/plug_manifest.py generates from a plug (schema 1). */
+export type PlugManifest = {
+  schema: 1;
+  name: string;
+  version: string;
+  type: PlugType;
+  description: string;
+  env: ManifestEnvVar[];
+  commands: ManifestCommand[];
+  containers: ManifestContainer[];
+};
+
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isStrOrNull = (v: unknown) => v === null || isStr(v);
+const isIntOrNull = (v: unknown) => v === null || Number.isInteger(v);
+const isStrArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length <= 200 && v.every(isStr);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function checkList(
+  value: unknown,
+  label: string,
+  check: (item: Record<string, unknown>) => boolean,
+  problems: string[],
+) {
+  if (!Array.isArray(value) || value.length > MAX_COMMANDS) {
+    problems.push(
+      `manifest ${label} must be an array of at most ${MAX_COMMANDS}`,
+    );
+    return;
+  }
+  value.forEach((item, i) => {
+    if (!isObject(item) || !check(item)) {
+      problems.push(`manifest ${label}[${i}] is malformed`);
+    }
+  });
+}
+
+/**
+ * Parse and shape-check an uploaded manifest against the upload's name and
+ * version. Returns every problem at once; unknown keys are ignored.
+ */
+export function checkManifest(
+  bytes: Uint8Array,
+  name: string,
+  version: string,
+): { problems: string[]; manifest: PlugManifest | null } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return { problems: ["manifest is not valid UTF-8 JSON"], manifest: null };
+  }
+  if (!isObject(raw)) {
+    return { problems: ["manifest must be a JSON object"], manifest: null };
+  }
+  const problems: string[] = [];
+  if (raw.schema !== 1) problems.push("manifest schema must be 1");
+  if (raw.name !== name) {
+    problems.push(`manifest name '${String(raw.name)}', expected '${name}'`);
+  }
+  if (raw.version !== version) {
+    problems.push(
+      `manifest version '${String(raw.version)}', expected '${version}'`,
+    );
+  }
+  if (!isPlugType(raw.type)) {
+    problems.push(`manifest type must be one of ${PLUG_TYPES.join(", ")}`);
+  }
+  if (!isStr(raw.description))
+    problems.push("manifest description must be a string");
+  checkList(
+    raw.env,
+    "env",
+    (v) =>
+      isStr(v.name) &&
+      typeof v.required === "boolean" &&
+      isStrOrNull(v.default) &&
+      (v.choices === null || isStrArray(v.choices)) &&
+      isStr(v.type) &&
+      isStr(v.description),
+    problems,
+  );
+  checkList(
+    raw.commands,
+    "commands",
+    (c) => isStr(c.name) && isStr(c.help) && isStrArray(c.aliases),
+    problems,
+  );
+  checkList(
+    raw.containers,
+    "containers",
+    (c) =>
+      isStr(c.service) &&
+      isStrOrNull(c.container_name) &&
+      isStr(c.image) &&
+      isStrArray(c.ports) &&
+      isStrArray(c.volumes) &&
+      isIntOrNull(c.web_port) &&
+      isStrOrNull(c.workdir_mount),
+    problems,
+  );
+  return {
+    problems,
+    manifest: problems.length ? null : (raw as PlugManifest),
+  };
+}
+
 export type UploadFields = {
   version: string;
   type: PlugType;

@@ -77,6 +77,7 @@ export default async function AdminPlugPage({
                   <th className={TH}>State</th>
                   <th className={TH}>Published</th>
                   <th className={TH}>sha256</th>
+                  <th className={TH}>Docs</th>
                   <th className={TH}>Actions</th>
                 </tr>
               </thead>
@@ -115,6 +116,16 @@ export default async function AdminPlugPage({
                       title={v.sha256}
                     >
                       {v.sha256.slice(0, 12)}…
+                    </td>
+                    <td
+                      className="px-4 py-2.5 font-mono text-xs"
+                      title={v.docs_sha256 ?? "published without docs"}
+                    >
+                      {v.docs_sha256 ? (
+                        <span className="text-term-green">✓</span>
+                      ) : (
+                        <span className="text-fg-faint">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       {v.status === "published" && (

@@ -39,6 +39,12 @@ export type VersionRow = {
   published_at: Date | null;
   yanked_at: Date | null;
   yank_reason: string | null;
+  /** Docs (README.md + manifest.json); all null when published without. */
+  docs_key: string | null;
+  docs_sha256: string | null;
+  docs_size: number | null;
+  manifest_key: string | null;
+  manifest_sha256: string | null;
 };
 
 export type PlugSummaryRow = PlugRow & { latest_version: string };
@@ -158,6 +164,14 @@ export type ReserveInput = PlugMetadata & {
   objectKey: string;
   sha256: string;
   sizeBytes: number;
+  /** The version's docs, when the upload carried them. */
+  docs: {
+    docsKey: string;
+    docsSha256: string;
+    docsSize: number;
+    manifestKey: string;
+    manifestSha256: string;
+  } | null;
   publishedBy: number | null;
   /** A backfill: allow a version below the newest published one. */
   allowLower: boolean;
@@ -172,15 +186,19 @@ export type ReserveInput = PlugMetadata & {
 export async function reserveVersion(
   input: ReserveInput,
 ): Promise<VersionRow | null> {
+  const docs = input.docs;
   const rows = (await db()`
     INSERT INTO plug_versions (
       plug_id, version, version_base, version_revision, type, description,
-      commands, object_key, sha256, size_bytes, published_by
+      commands, object_key, sha256, size_bytes, published_by,
+      docs_key, docs_sha256, docs_size, manifest_key, manifest_sha256
     )
     SELECT
       ${input.plugId}, ${input.version}, ${input.key.base}::int[], ${input.key.revision},
       ${input.type}, ${input.description}, ${input.commands}::text[],
-      ${input.objectKey}, ${input.sha256}, ${input.sizeBytes}, ${input.publishedBy}
+      ${input.objectKey}, ${input.sha256}, ${input.sizeBytes}, ${input.publishedBy},
+      ${docs?.docsKey ?? null}, ${docs?.docsSha256 ?? null}, ${docs?.docsSize ?? null}::int,
+      ${docs?.manifestKey ?? null}, ${docs?.manifestSha256 ?? null}
     WHERE ${input.allowLower}::boolean OR NOT EXISTS (
       SELECT 1 FROM plug_versions
       WHERE plug_id = ${input.plugId} AND status = 'published'
@@ -193,7 +211,12 @@ export async function reserveVersion(
       object_key = EXCLUDED.object_key,
       sha256 = EXCLUDED.sha256,
       size_bytes = EXCLUDED.size_bytes,
-      published_by = EXCLUDED.published_by
+      published_by = EXCLUDED.published_by,
+      docs_key = EXCLUDED.docs_key,
+      docs_sha256 = EXCLUDED.docs_sha256,
+      docs_size = EXCLUDED.docs_size,
+      manifest_key = EXCLUDED.manifest_key,
+      manifest_sha256 = EXCLUDED.manifest_sha256
     WHERE plug_versions.status = 'pending'
     RETURNING *
   `) as VersionRow[];

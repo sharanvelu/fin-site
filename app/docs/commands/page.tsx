@@ -131,7 +131,7 @@ fin --version`}
       />
 
       <Pager
-        prev={{ title: "MinIO plug", href: "/docs/plugs/minio" }}
+        prev={{ title: "Environment variables", href: "/docs/environment" }}
         next={{ title: "Writing a plug", href: "/docs/writing-a-plug" }}
       />
     </>

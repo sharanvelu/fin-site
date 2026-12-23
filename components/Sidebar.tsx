@@ -19,7 +19,11 @@ export function Sidebar() {
           </p>
           <ul className="space-y-0.5">
             {section.items.map((item) => {
-              const active = pathname === item.href;
+              // Plug pages (/docs/plugs/<name>[/<version>]) live under "Plugs".
+              const active =
+                pathname === item.href ||
+                (item.href === "/docs/plugs" &&
+                  pathname.startsWith("/docs/plugs/"));
               return (
                 <li key={item.href}>
                   <Link

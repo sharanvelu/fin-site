@@ -15,11 +15,9 @@ import {
   PROJECT_ENV,
   SYSTEM_ENV,
 } from "@/lib/content";
-import { PLUGS } from "@/lib/plugs";
 import { Icon } from "@/components/icons";
 
 const REPO_ROOT = join(__dirname, "..");
-const PLUG_SLUGS = new Set(PLUGS.map((p) => p.slug));
 
 /** Map a NAV href to the page file that must exist for it to resolve. */
 function pageFileFor(href: string): string {
@@ -47,27 +45,17 @@ describe("NAV", () => {
 
   it("every href resolves to a real route", () => {
     for (const item of items) {
-      const plugMatch = item.href.match(/^\/docs\/plugs\/(.+)$/);
-      if (plugMatch) {
-        // Served by app/docs/plugs/[plug] with dynamicParams=false — the slug
-        // must be in PLUGS or the link 404s.
-        expect(PLUG_SLUGS, `${item.href} has no plug`).toContain(plugMatch[1]);
-      } else {
-        expect(
-          existsSync(pageFileFor(item.href)),
-          `${item.href} has no page.tsx`,
-        ).toBe(true);
-      }
+      expect(
+        existsSync(pageFileFor(item.href)),
+        `${item.href} has no page.tsx`,
+      ).toBe(true);
     }
   });
 
-  it("lists every catalog plug exactly once", () => {
-    const catalog = NAV.find((s) => s.title === "Plug catalog");
-    expect(catalog).toBeDefined();
-    const slugs = catalog!.items.map(
-      (i) => i.href.match(/^\/docs\/plugs\/(.+)$/)?.[1],
-    );
-    expect(slugs.toSorted()).toEqual([...PLUG_SLUGS].toSorted());
+  it("links no individual plug pages (they come from the registry)", () => {
+    for (const item of items) {
+      expect(item.href).not.toMatch(/^\/docs\/plugs\/./);
+    }
   });
 });
 

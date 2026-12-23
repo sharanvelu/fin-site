@@ -25,7 +25,7 @@ Storage).
   `border-border`, `text-term-green`), not arbitrary hex. New colors/radii go in
   the `@theme` block.
 - **Server Components by default;** add `"use client"` only for browser
-  hooks/APIs (client today: `NavBar`, `Sidebar`, `CodeBlock`, `PlugCatalog`,
+  hooks/APIs (client today: `NavBar`, `Sidebar`, `CodeBlock`, `RegistryPlugList`,
   `FeedbackFab`, `FeedbackForm`, `AdminSidebar`).
 - **Docs stay static; only `/feedback`, `/ap/**` and `/api/v1/plugs/**` may be
   dynamic.** `/` and every `/docs/**` route must always prerender (`○`/`●` in
@@ -36,6 +36,12 @@ Storage).
   are the two OIDC handlers under `app/ap/auth/*` (login start + callback) and
   the registry under `app/api/v1/plugs/**` (REGISTRY.md). `proxy.ts`
   exists only for the `/ap/**` IP allowlist — its matcher must stay `/ap/:path*`.
+  **One exception — plug pages.** `/docs/plugs/[plug]` and
+  `/docs/plugs/[plug]/[version]` render from the plug registry (each version's
+  README + manifest, via `lib/plug-page.ts`). They are ISR: `generateStaticParams`
+  returns `[]` (the build never touches the database), each page renders on
+  first request, `revalidate = 300`, and publishes/yanks revalidate them on
+  demand. The docs layout and `/docs/plugs` itself stay static.
 - **DB access is lazy and server-only.** `lib/db.ts` builds the Neon client on
   first query, never at module load, so the static build works without
   `DATABASE_URL`. Only server actions and `/ap/**` may query it. Every admin page

@@ -1,5 +1,5 @@
 /**
- * Plug files in Neon Object Storage (S3-compatible), via the AWS SDK
+ * Plug files (and their docs) in Neon Object Storage (S3-compatible), via the AWS SDK
  * (server-only). Configured lazily — never at module load — from the
  * AWS-standard variables `neon env pull` writes (AWS_ENDPOINT_URL_S3,
  * AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) plus PLUGS_BUCKET, a
@@ -14,7 +14,13 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export interface ObjectStore {
-  put(key: string, body: Uint8Array, sha256: string): Promise<void>;
+  /** Store an object; `contentType` defaults to a Python source file. */
+  put(
+    key: string,
+    body: Uint8Array,
+    sha256: string,
+    contentType?: string,
+  ): Promise<void>;
   /** The object's bytes. */
   get(key: string): Promise<Uint8Array>;
   /** A short-lived URL anyone can GET the object from. */
@@ -37,13 +43,18 @@ class S3ObjectStore implements ObjectStore {
     private readonly bucket: string,
   ) {}
 
-  async put(key: string, body: Uint8Array, sha256: string): Promise<void> {
+  async put(
+    key: string,
+    body: Uint8Array,
+    sha256: string,
+    contentType = "text/x-python; charset=utf-8",
+  ): Promise<void> {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         Body: body,
-        ContentType: "text/x-python; charset=utf-8",
+        ContentType: contentType,
         CacheControl: "public, max-age=31536000, immutable",
         Metadata: { sha256 },
       }),

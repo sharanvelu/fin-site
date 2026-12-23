@@ -159,12 +159,15 @@ export type ReserveInput = PlugMetadata & {
   sha256: string;
   sizeBytes: number;
   publishedBy: number | null;
+  /** A backfill: allow a version below the newest published one. */
+  allowLower: boolean;
 };
 
 /**
  * Reserve a version as `pending` (insert, or refresh an earlier pending
  * attempt) in one atomic statement. Returns null — and changes nothing —
- * when the version is already published or a higher version is published.
+ * when the version is already published or (unless `allowLower`) a higher
+ * version is published.
  */
 export async function reserveVersion(
   input: ReserveInput,
@@ -178,7 +181,7 @@ export async function reserveVersion(
       ${input.plugId}, ${input.version}, ${input.key.base}::int[], ${input.key.revision},
       ${input.type}, ${input.description}, ${input.commands}::text[],
       ${input.objectKey}, ${input.sha256}, ${input.sizeBytes}, ${input.publishedBy}
-    WHERE NOT EXISTS (
+    WHERE ${input.allowLower}::boolean OR NOT EXISTS (
       SELECT 1 FROM plug_versions
       WHERE plug_id = ${input.plugId} AND status = 'published'
         AND (version_base, version_revision) > (${input.key.base}::int[], ${input.key.revision}::int)

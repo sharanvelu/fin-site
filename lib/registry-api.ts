@@ -106,7 +106,8 @@ export function serializeVersionList(
 
 /**
  * The multipart publish body: version, type, description, commands (a JSON
- * array string, or repeated fields), optional sha256, and file (<name>.py).
+ * array string, or repeated fields), optional sha256 and backfill, and file
+ * (<name>.py).
  */
 export async function parseUpload(
   name: string,
@@ -129,6 +130,7 @@ export async function parseUpload(
     description: form.get("description"),
     commands: form.getAll("commands"),
     sha256: form.get("sha256"),
+    backfill: form.get("backfill"),
   });
   if (!result.ok) throw badRequest("Invalid upload fields", result.errors);
 

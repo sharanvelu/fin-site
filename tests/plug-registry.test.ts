@@ -34,11 +34,33 @@ describe("plug registry model", () => {
         description: "Shared Redis",
         commands: ["cli", "shell"],
         sha256: undefined,
+        backfill: false,
       },
     });
     expect(
       validateUploadFields({ ...valid, commands: ["shell", "cli"] }),
     ).toMatchObject({ ok: true, fields: { commands: ["cli", "shell"] } });
+  });
+
+  it.each([
+    [null, false],
+    ["", false],
+    ["false", false],
+    ["0", false],
+    ["true", true],
+    ["1", true],
+  ])("reads backfill %j as %s", (backfill, expected) => {
+    expect(validateUploadFields({ ...valid, backfill })).toMatchObject({
+      ok: true,
+      fields: { backfill: expected },
+    });
+  });
+
+  it("rejects an invalid backfill flag", () => {
+    expect(validateUploadFields({ ...valid, backfill: "yes" })).toMatchObject({
+      ok: false,
+      errors: { backfill: "must be true or false" },
+    });
   });
 
   it("reports every invalid field at once", () => {

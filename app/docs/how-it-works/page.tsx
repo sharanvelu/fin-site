@@ -126,6 +126,12 @@ export default function HowItWorksPage() {
         stripped and <Code>.</Code>/<Code>-</Code> replaced by <Code>_</Code> (
         <Code>my-app.localhost</Code> → <Code>my_app</Code>).
       </P>
+      <P>
+        Each host in <Code>FIN_ADDITIONAL_HOSTS</Code> gets its own router (same
+        key derivation, with a numeric suffix on collision) pointing at the{" "}
+        <Code>FIN_SITE</Code> router&apos;s loadbalancer service, so every
+        listed host reaches the same container.
+      </P>
 
       <H2 id="resolution">Command resolution order</H2>
       <P>

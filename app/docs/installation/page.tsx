@@ -38,7 +38,7 @@ export default function InstallationPage() {
             "git",
             <>
               Only used by <Code>fin plugs install &lt;git-url&gt;</Code>.
-              Optional — catalog installs like{" "}
+              Optional — registry installs like{" "}
               <Code>fin plugs install laravel</Code> fetch over plain HTTPS and
               need no git.
             </>,
@@ -127,7 +127,7 @@ export default function InstallationPage() {
         A full install is two pieces: the <Code>fin</Code> binary on your PATH{" "}
         <em>and</em> plugs in <Code>~/.fin/plugs</Code>. Plugs stay as plain{" "}
         <Code>.py</Code> files loaded at runtime — install them from the plug
-        catalog with <Code>fin plugs install &lt;name&gt;</Code>, or accept the
+        registry with <Code>fin plugs install &lt;name&gt;</Code>, or accept the
         prompt when <Code>fin up</Code> finds one missing.
       </Callout>
 

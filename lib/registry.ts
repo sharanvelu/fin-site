@@ -13,7 +13,12 @@ import {
   type UploadFields,
 } from "./plug-registry";
 import { isVersion, parseVersion } from "./plug-versions";
-import { badRequest, conflict, notFound } from "./registry-errors";
+import {
+  RegistryError,
+  badRequest,
+  conflict,
+  notFound,
+} from "./registry-errors";
 import {
   ensurePlug,
   findPlug,
@@ -72,6 +77,28 @@ export async function getVersionDetail(
     );
   }
   return { plug, version: row };
+}
+
+/**
+ * A published version's file, checked against the sha256 recorded at publish
+ * time (a mismatch means the stored object changed — never serve it).
+ */
+export async function readVersionFile(
+  store: ObjectStore,
+  plug: PlugRow,
+  version: VersionRow,
+): Promise<Uint8Array> {
+  const body = await store.get(version.object_key);
+  const actual = sha256Hex(body);
+  if (actual !== version.sha256) {
+    throw new RegistryError(
+      500,
+      "integrity",
+      `The stored file of ${plug.name} ${version.version} does not match its published sha256`,
+      { expected: version.sha256, actual },
+    );
+  }
+  return body;
 }
 
 export type PublishResult = {

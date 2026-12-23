@@ -22,6 +22,8 @@ const versionRoute =
   await import("@/app/api/v1/plugs/[name]/versions/[version]/route");
 const downloadRoute =
   await import("@/app/api/v1/plugs/[name]/versions/[version]/download/route");
+const fileRoute =
+  await import("@/app/api/v1/plugs/[name]/versions/[version]/file/route");
 
 const BASE = "https://fin.test";
 const ctx = <T>(params: T) => ({ params: Promise.resolve(params) });
@@ -94,6 +96,7 @@ describe("registry API routes", () => {
       version: "8.12.2",
       commands: ["cli", "shell"],
       file: "redis.py",
+      file_url: `${BASE}/api/v1/plugs/redis/versions/8.12.2/file`,
       download_url: `${BASE}/api/v1/plugs/redis/versions/8.12.2/download`,
     });
 
@@ -249,11 +252,64 @@ describe("registry API routes", () => {
     );
     expect(download.headers.get("x-plug-version")).toBe("8.12.2");
 
+    expect(plug.versions[0].file_url).toBe(
+      `${BASE}/api/v1/plugs/redis/versions/8.12.3/file`,
+    );
+
     const missing = await plugRoute.GET(
       new Request(`${BASE}/x`),
       ctx({ name: "nope" }),
     );
     expect(missing.status).toBe(404);
     expect((await missing.json()).error.code).toBe("not_found");
+  });
+
+  it("serves the plug file from this origin, verified and immutable", async () => {
+    await publish("redis", "8.12.2");
+    await publish("redis", "8.12.3");
+
+    const file = await fileRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "8.12.2" }),
+    );
+    expect(file.status).toBe(200);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(
+      plugSource("redis", "8.12.2"),
+    );
+    expect(file.headers.get("content-type")).toContain("text/x-python");
+    expect(file.headers.get("cache-control")).toContain("immutable");
+    expect(file.headers.get("x-plug-version")).toBe("8.12.2");
+    const sha = file.headers.get("x-plug-sha256");
+    expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    expect(file.headers.get("etag")).toBe(`"${sha}"`);
+
+    const latest = await fileRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "latest" }),
+    );
+    expect(latest.status).toBe(302);
+    expect(latest.headers.get("location")).toBe(
+      `${BASE}/api/v1/plugs/redis/versions/8.12.3/file`,
+    );
+    expect(latest.headers.get("cache-control")).not.toContain("immutable");
+
+    const missing = await fileRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "9.9.9" }),
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  it("refuses to serve a stored file that no longer matches its sha256", async () => {
+    await publish("redis", "8.12.2");
+    const [key] = store.objects.keys();
+    store.objects.get(key)!.body = plugSource("redis", "8.12.2", " # changed");
+
+    const res = await fileRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "8.12.2" }),
+    );
+    expect(res.status).toBe(500);
+    expect((await res.json()).error.code).toBe("integrity");
   });
 });

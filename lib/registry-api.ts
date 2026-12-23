@@ -54,6 +54,11 @@ export function errorResponse(error: unknown): Response {
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 
+/** The plug file, served by the registry itself (immutable per version). */
+export function fileUrl(origin: string, name: string, version: string) {
+  return `${origin}/api/v1/plugs/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/file`;
+}
+
 /** Stable download endpoint (302 to a short-lived object-store URL). */
 export function downloadUrl(origin: string, name: string, version: string) {
   return `${origin}/api/v1/plugs/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/download`;
@@ -83,6 +88,7 @@ export function serializeVersion(origin: string, plug: PlugRow, v: VersionRow) {
     yanked: v.yanked_at !== null,
     yank_reason: v.yank_reason,
     file: `${plug.name}.py`,
+    file_url: fileUrl(origin, plug.name, v.version),
     download_url: downloadUrl(origin, plug.name, v.version),
   };
 }
@@ -98,6 +104,7 @@ export function serializeVersionList(
     sha256: v.sha256,
     size: v.size_bytes,
     yanked: v.yanked_at !== null,
+    file_url: fileUrl(origin, plug.name, v.version),
     download_url: downloadUrl(origin, plug.name, v.version),
   }));
 }

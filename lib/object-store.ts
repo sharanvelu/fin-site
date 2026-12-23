@@ -3,7 +3,8 @@
  * (server-only). Configured lazily — never at module load — from the
  * AWS-standard variables `neon env pull` writes (AWS_ENDPOINT_URL_S3,
  * AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) plus PLUGS_BUCKET, a
- * PRIVATE bucket: downloads go through short-lived presigned URLs.
+ * PRIVATE bucket: files are served by the registry itself (`/file`, read via
+ * `get`) or through short-lived presigned URLs (`/download`).
  */
 import {
   GetObjectCommand,
@@ -14,6 +15,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export interface ObjectStore {
   put(key: string, body: Uint8Array, sha256: string): Promise<void>;
+  /** The object's bytes. */
+  get(key: string): Promise<Uint8Array>;
   /** A short-lived URL anyone can GET the object from. */
   presignGet(
     key: string,
@@ -45,6 +48,14 @@ class S3ObjectStore implements ObjectStore {
         Metadata: { sha256 },
       }),
     );
+  }
+
+  async get(key: string): Promise<Uint8Array> {
+    const res = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    if (!res.Body) throw new Error(`Object ${key} has no body`);
+    return res.Body.transformToByteArray();
   }
 
   presignGet(key: string, ttlSeconds: number, filename: string) {

@@ -81,6 +81,12 @@ export class MemoryStore implements ObjectStore {
     this.objects.set(key, { body, sha256 });
   }
 
+  async get(key: string) {
+    const object = this.objects.get(key);
+    if (!object) throw new Error(`no object ${key}`);
+    return object.body;
+  }
+
   async presignGet(key: string, ttl: number, filename: string) {
     return `https://storage.test/${key}?ttl=${ttl}&filename=${filename}`;
   }

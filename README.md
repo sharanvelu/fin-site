@@ -7,7 +7,9 @@ Built with **Next.js 16** (App Router), **React 19**, **Tailwind CSS v4**, and
 TypeScript. No external UI or content libraries — components, icons, and the
 lightweight code highlighter are all in-repo. The docs are fully static; the
 feedback form (`/feedback`) and admin panel (`/ap`) are backed by
-[NeonDB](https://neon.com) and are the only dynamic routes.
+[NeonDB](https://neon.com) and are dynamic — as is the **plug registry**
+(`/api/v1/plugs/**`), the versioned plug store `fin plugs search|install|update`
+reads; see [REGISTRY.md](REGISTRY.md).
 
 > This directory is intended to live in its **own repository**. In the Fin CLI
 > repo it is git-ignored (see the root `.gitignore`).
@@ -50,7 +52,7 @@ Register a confidential client at your identity provider (Authorization Code wit
 PKCE) with the redirect URI `${APP_URL}/ap/auth/callback`.
 
 ```bash
-npm run db:setup   # creates the feedback, users, and session tables (idempotent)
+npm run db:setup   # creates the feedback, users, session, and registry tables (idempotent)
 ```
 
 Roles are `admin` (everything, incl. user management at `/ap/users`), `editor`
@@ -82,7 +84,8 @@ app/
     writing-a-plug/…
     troubleshooting/…
   feedback/             # public feedback form + submit server action
-  ap/                   # admin panel (OIDC login, users, feedback list/detail)
+  api/v1/plugs/         # plug registry API (REGISTRY.md)
+  ap/                   # admin panel (OIDC login, users, feedback, plug registry)
 components/
   NavBar, Footer, Sidebar      # site chrome
   Terminal                     # static `fin up` terminal mockup
@@ -91,11 +94,15 @@ components/
   icons                        # inline SVG icons
   FeedbackFab, FeedbackForm    # feedback button + form
   AdminSidebar, LoginButton, StatusBadge, RoleBadge   # admin panel UI
+  PlugMetadataForm, ApiClientForm, AuditTable, RegistryBadge   # registry UI
 lib/
   content.ts            # single source of truth for commands / env vars / nav
   feedback.ts           # feedback request types, fields, statuses, validation
   feedback-store.ts, users-store.ts, db.ts   # NeonDB access
   auth.ts, oidc.ts, oidc-config.ts, roles.ts, ip-allowlist.ts   # admin auth
+  plug-versions.ts, plug-registry.ts, registry*.ts, api-clients.ts,
+  audit-store.ts, object-store.ts                # plug registry
+scripts/schema.mjs      # all DDL (core + registry)
 scripts/db-setup.mjs    # one-time DB setup
 proxy.ts                # optional /ap IP allowlist
 ```

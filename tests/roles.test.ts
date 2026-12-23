@@ -3,6 +3,7 @@ import {
   ROLES,
   ROLE_META,
   canChangeUser,
+  canManagePlugs,
   canManageUsers,
   canTriage,
   displayName,
@@ -35,6 +36,12 @@ describe("roles", () => {
     expect(canTriage("admin")).toBe(true);
     expect(canTriage("editor")).toBe(true);
     expect(canTriage("member")).toBe(false);
+  });
+
+  it("admins and editors manage plugs, members cannot", () => {
+    expect(canManagePlugs("admin")).toBe(true);
+    expect(canManagePlugs("editor")).toBe(true);
+    expect(canManagePlugs("member")).toBe(false);
   });
 
   it("blocks acting on yourself", () => {

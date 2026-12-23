@@ -5,7 +5,13 @@ import { usePathname } from "next/navigation";
 import { logout } from "@/app/ap/actions";
 import { REQUEST_TYPE_DEFS } from "@/lib/feedback";
 import { Icon } from "@/components/icons";
-import { ROLE_META, canManageUsers, canTriage, type Role } from "@/lib/roles";
+import {
+  ROLE_META,
+  canManagePlugs,
+  canManageUsers,
+  canTriage,
+  type Role,
+} from "@/lib/roles";
 
 type Group = { title: string; items: { title: string; href: string }[] };
 
@@ -21,6 +27,16 @@ function groupsFor(role: Role): Group[] {
         href: `/ap/${def.slug}`,
       })),
     });
+  }
+  if (canManagePlugs(role)) {
+    const items = [{ title: "Plugs", href: "/ap/plugs" }];
+    if (canManageUsers(role)) {
+      items.push(
+        { title: "API clients", href: "/ap/clients" },
+        { title: "Audit log", href: "/ap/audit" },
+      );
+    }
+    groups.push({ title: "Plug registry", items });
   }
   if (canManageUsers(role)) {
     groups.push({

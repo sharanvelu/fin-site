@@ -1,0 +1,103 @@
+# Plug registry
+
+The site also hosts the **plug registry** behind `fin plugs search`,
+`install` and `update`: plug metadata in NeonDB (the same database as feedback
+and the admin panel), plug files in **Neon Object Storage** (S3-compatible),
+a public read API for the CLI, a private publish API for
+[fin-plugs](https://github.com/sharanvelu/fin-plugs)' release workflow, and
+registry pages in the admin panel.
+
+```
+fin-plugs master ──(scripts/publish_plugs.py, API client)──► POST /api/v1/plugs/{name}/versions
+                                                                 ├► NeonDB: plugs, plug_versions, audit_logs
+                                                                 └► Neon Object Storage: plugs/{name}/{version}/{name}.py
+fin plugs search|install|update ──► GET /api/v1/plugs/… ──► 302 to a presigned download URL
+editors / admins ──(OIDC)──► /ap/plugs, /ap/clients, /ap/audit
+```
+
+## Public API (no auth, CDN-cacheable)
+
+| Endpoint                                                       | Returns                                                                                                                                                        |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/plugs?q=&type=`                                   | `{plugs: [{name, type, description, commands, latest_version, updated_at}]}` — plugs with an installable version; `q` matches name/description, `type` filters |
+| `GET /api/v1/plugs/{name}`                                     | the plug plus `versions: [{version, published_at, sha256, size, yanked, download_url}]`, newest first (`?include_yanked=1` adds yanked ones)                   |
+| `GET /api/v1/plugs/{name}/versions`                            | `{name, latest_version, versions}`                                                                                                                             |
+| `GET /api/v1/plugs/{name}/versions/{version\|latest}`          | `{name, version, type, description, commands, sha256, size, published_at, yanked, yank_reason, file, download_url}`                                            |
+| `GET /api/v1/plugs/{name}/versions/{version\|latest}/download` | `302` to a presigned object URL (`REGISTRY_DOWNLOAD_TTL_SECONDS`); `X-Plug-Version` / `X-Plug-Sha256` headers                                                  |
+
+Errors are `{"error": {"code", "message", "details?"}}` with a matching
+status. Versions order like fin-plugs' `scripts/plug_versions.py`:
+`8.12.2 < 8.12.2-1 < 8.12.3`. A **yanked** version leaves lists and `latest`,
+but an exact version still resolves, so pinned installs keep working. Clients
+should check the downloaded file against `sha256`.
+
+## Private API: publishing
+
+`POST /api/v1/plugs/{name}/versions`, authenticated with HTTP Basic
+`client_id:client_secret` (an API client created at `/ap/clients`), with a
+`multipart/form-data` body:
+
+| Field         |                                                                                |
+| ------------- | ------------------------------------------------------------------------------ |
+| `version`     | dotted numbers + optional `-N` revision; must equal the file's `version = "…"` |
+| `type`        | `APP` \| `ASSET` \| `GLOBAL`                                                   |
+| `description` | 1–500 characters                                                               |
+| `commands`    | JSON array of command names (or repeated fields)                               |
+| `sha256`      | optional; must match the file                                                  |
+| `file`        | `<name>.py`, declaring `name = "<name>"`                                       |
+
+`201` published · `200` the identical version is already published
+(idempotent) · `400` invalid · `401` bad credentials · `409` the version
+exists with different bytes, or is lower than the newest published one ·
+`429` rate-limited.
+
+**Flow** (`lib/registry.ts`): find-or-create the plug; reserve the version as
+`pending` in one atomic statement that refuses a published version or a
+lower-than-published one; upload the file; then mark it `published` and — if
+it is now the newest installable version — refresh the plug's metadata, in
+one transaction. A failed upload leaves an invisible `pending` row that the
+next identical publish completes. The Neon HTTP driver has no interactive
+transactions, so these invariants rest on single statements, the
+`(plug_id, version)` unique constraint, and one non-interactive
+`transaction([...])` (`lib/registry-store.ts`).
+
+**Audit and rate limits** (`lib/registry-api.ts` → `withClientAuth`): every
+private call — failed authentication included — is written to `audit_logs`
+with the client, IP, user agent, action, target, status and duration. The
+same table drives the limits (`REGISTRY_CLIENT_REQUESTS_PER_MINUTE` per
+client; `REGISTRY_AUTH_FAILURES_PER_IP` failures per IP per 10 minutes) and the
+per-client stats. Client secrets are stored only as scrypt hashes and shown
+once.
+
+## Admin panel
+
+| Page               | Who             | What                                                                                                                    |
+| ------------------ | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `/ap/plugs`        | editors, admins | every plug with published / yanked / pending counts                                                                     |
+| `/ap/plugs/[name]` | editors, admins | versions with state (latest / published / yanked / pending upload), yank with a reason, unyank, edit description + type |
+| `/ap/clients`      | admins          | create (secret shown once), revoke, restore                                                                             |
+| `/ap/clients/[id]` | admins          | requests per hour / day / week, failures, avg and p95 latency, source IPs, daily volume, recent calls                   |
+| `/ap/audit`        | admins          | the full trail, filterable by actor, outcome, action, IP and client                                                     |
+
+Panel actions (yank, unyank, metadata edits, client create/revoke/restore)
+are audited too. Versions are immutable and cannot be deleted from the panel.
+
+## Setup
+
+1. Neon Object Storage: create a **private** bucket (`neon buckets create
+fin-plugs`) and a storage credential with `storage:read` +
+   `storage:write`; `neon env pull` writes the `AWS_*` variables. Set them and
+   `PLUGS_BUCKET` (see `.env.example`).
+2. `npm run db:setup` — creates the registry tables alongside the existing ones
+   (idempotent; DDL in `scripts/schema.mjs`).
+3. Sign in as an admin, create an API client at `/ap/clients`, and store it in
+   fin-plugs as the secrets `FIN_REGISTRY_CLIENT_ID` /
+   `FIN_REGISTRY_CLIENT_SECRET` plus the variable `FIN_REGISTRY_URL` (this
+   site's origin). The next push to fin-plugs master publishes every plug.
+
+## Tests
+
+`tests/registry*.test.ts` run the real schema on **PGlite** (in-process
+Postgres, a dev dependency) behind a stand-in for the Neon tagged-template
+client (`tests/registry-helpers.ts`), with an in-memory object store — no
+network, no credentials.

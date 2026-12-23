@@ -313,15 +313,10 @@ export const SYSTEM_ENV: EnvVar[] = [
     default: "traefik:v3.6",
   },
   {
-    name: "FIN_PLUGS_REPO_RAW",
+    name: "FIN_PLUGS_REGISTRY_URL",
     meaning:
-      "Base raw-files URL that catalog installs fetch plugs/<name>.py from — point at a fork/mirror to install from somewhere else.",
-    default: "sharanvelu/fin-plugs @ master",
-  },
-  {
-    name: "FIN_PLUGS_CATALOG_URL",
-    meaning: "URL of the catalog.json that fin plugs search reads.",
-    default: "fin-plugs latest release asset",
+      "Base URL of the plug registry that fin plugs search / install / update use (<base>/api/v1/plugs) — point at a mirror to install from somewhere else.",
+    default: "https://fin.sharan.dev",
   },
   {
     name: "FIN_PYTHON",

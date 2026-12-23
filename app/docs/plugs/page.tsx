@@ -9,7 +9,8 @@ import {
   RefTable,
 } from "@/components/Prose";
 import { CodeBlock } from "@/components/CodeBlock";
-import { PlugCatalog } from "@/components/PlugCatalog";
+import { RegistryPlugList } from "@/components/RegistryPlugList";
+import { PLUGS } from "@/lib/plugs";
 
 export const metadata: Metadata = {
   title: "Plugs",
@@ -74,14 +75,20 @@ export default function PlugsPage() {
       <P>
         Plugs are <strong>not</strong> embedded in the <Code>fin</Code> binary —
         they stay as plain <Code>.py</Code> files loaded at runtime, installed
-        into <Code>~/.fin/plugs</Code> from the official plug catalog (the{" "}
-        <Code>fin-plugs</Code> repo).{" "}
-        <Code>fin plugs install &lt;name&gt;</Code> fetches{" "}
-        <Code>plugs/&lt;name&gt;.py</Code> over plain HTTPS;{" "}
-        <Code>fin plugs search</Code> reads the catalog index. Each plug below
-        has its own page with commands, env vars, and connection details:
+        into <Code>~/.fin/plugs</Code> from the <strong>plug registry</strong>,
+        where the <Code>fin-plugs</Code> repo publishes every plug version.{" "}
+        <Code>fin plugs search</Code> and{" "}
+        <Code>fin plugs install &lt;name&gt;</Code> use the registry&apos;s
+        public API over plain HTTPS, and every download is checked against the
+        version&apos;s published sha256. Asset plugs carry the version of the
+        image they run (<Code>postgres</Code> 19.0, 18.7, 17.12, 16.16), so{" "}
+        <Code>--version=X</Code> picks the database version you need. Every
+        available plug and version is{" "}
+        <a href="#available" className="text-accent hover:underline">
+          listed at the bottom of this page
+        </a>
+        .
       </P>
-      <PlugCatalog />
 
       <H2 id="managing">Managing plugs</H2>
       <CodeBlock
@@ -89,8 +96,11 @@ export default function PlugsPage() {
         prompt
         code={`fin plugs list                 # installed plugs and their commands
 fin plugs info laravel         # one plug's metadata and path
-fin plugs search <query>       # search the remote plug catalog
-fin plugs install <name>       # install by catalog name (or a git URL)
+fin plugs search <query>       # search the plug registry (with versions)
+fin plugs install <name>       # install the latest (or a git URL)
+fin plugs install postgres --version=17.12   # install a specific version
+fin plugs update [name]        # update to the latest (or --version=X)
+fin plugs rollback <name>      # restore the version an update replaced
 fin plugs uninstall <name>     # remove an installed plug`}
       />
       <P>
@@ -107,6 +117,15 @@ fin plugs uninstall <name>     # remove an installed plug`}
         the exact <Code>fin plugs install &lt;name&gt;</Code> commands to run
         yourself.
       </Callout>
+
+      <H2 id="available">Available plugs</H2>
+      <P>
+        Every plug in the registry with its installable versions (newest first),
+        loaded live from the public API (<Code>GET /api/v1/plugs</Code>). Click
+        a version to download that plug file; plugs with a docs page link to
+        their commands, env vars, and connection details.
+      </P>
+      <RegistryPlugList documented={PLUGS.map((p) => p.slug)} />
 
       <Pager
         prev={{ title: "How it works", href: "/docs/how-it-works" }}

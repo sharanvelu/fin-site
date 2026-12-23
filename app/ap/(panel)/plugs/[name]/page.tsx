@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { setVersionYankedAction } from "@/app/ap/registry-actions";
+import { PlugDownloadButton } from "@/components/PlugDownloadButton";
 import { PlugMetadataForm } from "@/components/PlugMetadataForm";
 import { VersionStateBadge } from "@/components/RegistryBadge";
 import { requireUser } from "@/lib/auth";
@@ -87,12 +88,11 @@ export default async function AdminPlugPage({
                   >
                     <td className="px-4 py-2.5 font-mono text-fg">
                       {v.status === "published" ? (
-                        <a
-                          href={`/api/v1/plugs/${plug.name}/versions/${v.version}/download`}
-                          className="hover:text-accent hover:underline"
-                        >
-                          {v.version}
-                        </a>
+                        <PlugDownloadButton
+                          name={plug.name}
+                          version={v.version}
+                          className="font-mono hover:text-accent hover:underline"
+                        />
                       ) : (
                         v.version
                       )}

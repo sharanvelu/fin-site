@@ -136,8 +136,8 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       },
       {
         name: "plugs info",
-        args: "<name>",
-        desc: "Show one installed plug's metadata, path and version history.",
+        args: "<name> [--version=X]",
+        desc: "Show a plug's docs from the registry (overview, usage, env vars, commands, containers) for the installed version, the latest, or X. An installed plug also shows its path and rollback history, offline.",
       },
       {
         name: "plugs search",
@@ -147,7 +147,7 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       {
         name: "plugs install",
         args: "<name|git-url> [--version=X]",
-        desc: "Install a plug by registry name (e.g. laravel) — the latest version, or a specific one with --version — or from a git URL. Downloads are checksum-verified.",
+        desc: "Install a plug by registry name (e.g. laravel) — the latest version, or a specific one with --version — or from a git URL whose repo holds one plug folder, <name>/<name>.py at its root or under plugs/. Downloads are checksum-verified.",
       },
       {
         name: "plugs update",

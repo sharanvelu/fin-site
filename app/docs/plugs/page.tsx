@@ -94,7 +94,7 @@ export default function PlugsPage() {
         lang="bash"
         prompt
         code={`fin plugs list                 # installed plugs, versions and commands
-fin plugs info laravel         # metadata, path and kept versions
+fin plugs info laravel         # docs, plus path and kept versions
 fin plugs search <query>       # search the plug registry (with versions)
 fin plugs install <name>       # install the latest (or a git URL)
 fin plugs install postgres --version=17.12   # install a specific version

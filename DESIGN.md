@@ -16,8 +16,9 @@ built, why it is built that way, and the conventions that keep it consistent.
   command-shaped, and small "traffic light" dots on code/terminal chrome. Dark
   is the only theme — there is no light mode and no theme toggle.
 - **Zero heavy dependencies.** Runtime dependencies are `next`, `react`,
-  `react-dom`, `@neondatabase/serverless` (feedback storage), and `openid-client`
-  (admin login — see
+  `react-dom`, `@neondatabase/serverless` (database), `openid-client`
+  (admin login), and the AWS SDK S3 client + presigner (plug registry files in
+  Neon Object Storage — see
   `package.json`). There is **no** UI kit, no icon library,
   no markdown/MDX pipeline, and no syntax-highlighting library. Icons are inline
   SVG (`components/icons.tsx`), prose primitives are hand-written
@@ -28,12 +29,14 @@ built, why it is built that way, and the conventions that keep it consistent.
   landing-page highlights all come from one module — `lib/content.ts`. Pages are
   thin renderers over that data, so keeping the site in sync with the CLI means
   editing one file.
-- **Docs are static; only `/feedback` and `/ap/**` may be dynamic.** `/` and
+- **Docs are static; only `/feedback`, `/ap/**` and the plug registry API
+  (`/api/v1/plugs/**`, see REGISTRY.md) may be dynamic.** `/` and
   every `/docs/**` route always prerender (`○`/`●` in `npm run build`) with no
   server-side data fetching and no runtime environment dependency. The feedback
   form (`/feedback`, submits via a server action) and the admin panel (`/ap/**`,
-  reads NeonDB per request) are the only routes allowed to be dynamic. There are
-  no API routes except the two OIDC route handlers under `app/ap/auth/*`. The DB client (`lib/db.ts`) is lazy — created on first query,
+  reads NeonDB per request) and the registry API are the only routes allowed to
+  be dynamic. The only route handlers are the two OIDC handlers under
+  `app/ap/auth/*` and the registry under `app/api/v1/plugs/**`. The DB client (`lib/db.ts`) is lazy — created on first query,
   never at module load — so the static build needs no `DATABASE_URL`.
 
 ## Stack
@@ -46,7 +49,8 @@ built, why it is built that way, and the conventions that keep it consistent.
 | Language   | **TypeScript** (strict)      | `tsconfig.json`, path alias `@/*` → repo root.                                                                                                            |
 | Fonts      | **Geist** + **Geist Mono**   | Loaded with `next/font/google` in `app/layout.tsx`, exposed as CSS vars `--font-geist-sans` / `--font-geist-mono`.                                        |
 | Auth       | **OIDC** via `openid-client` | Authorization Code + PKCE against a configurable identity provider; DB-backed sessions; roles `admin` / `editor` / `member`. Admin panel only.            |
-| Database   | **NeonDB** (Postgres)        | `@neondatabase/serverless` tagged-template client in `lib/db.ts`. Used only by feedback and the admin panel.                                              |
+| Database   | **NeonDB** (Postgres)        | `@neondatabase/serverless` tagged-template client in `lib/db.ts`. Used by feedback, the admin panel, and the plug registry.                               |
+| Files      | **Neon Object Storage**      | S3-compatible, via `@aws-sdk/client-s3` in `lib/object-store.ts`. Plug registry files only (private bucket, presigned downloads).                         |
 
 `next.config.ts` is intentionally empty — defaults only.
 
@@ -137,7 +141,9 @@ Three layouts — root, docs, and the admin panel shell:
   outside the `(panel)` group so they are not gated.
 - Routes: `/ap` (overview, or an "awaiting approval" card for members),
   `/ap/[type]` (list per request type), `/ap/[type]/[id]` (detail + status
-  update, editors and admins), `/ap/users` (user management, admins only).
+  update, editors and admins), `/ap/users` (user management, admins only), and
+  the plug registry: `/ap/plugs` + `/ap/plugs/[name]` (editors and admins),
+  `/ap/clients`, `/ap/clients/[id]`, `/ap/audit` (admins) — see REGISTRY.md.
   Marked `noindex`.
 - `proxy.ts` optionally restricts all of `/ap/**` to `ADMIN_IP_ALLOWLIST`.
 - A layout (or proxy) isn't a security boundary — every admin page **and** server
@@ -154,22 +160,26 @@ Three layouts — root, docs, and the admin panel shell:
 
 ## Component catalog
 
-| Component       | Type                        | Why                                                                                                                                                                                                                                      |
-| --------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NavBar`        | **client** (`"use client"`) | Uses `usePathname()` to highlight the active top-level link.                                                                                                                                                                             |
-| `Sidebar`       | **client**                  | `usePathname()` for active state + `useState` for the mobile drawer. Renders from `NAV`.                                                                                                                                                 |
-| `CodeBlock`     | **client**                  | Clipboard copy (`navigator.clipboard`) + `useState` for the copied flag. Also does the custom highlighting.                                                                                                                              |
-| `PlugCatalog`   | **client**                  | Interactive plug catalog on the plugs docs page.                                                                                                                                                                                         |
-| `FeedbackFab`   | **client**                  | Floating button + popup (open state, request-type picker) rendered from the root layout.                                                                                                                                                 |
-| `FeedbackForm`  | **client**                  | Type-specific form (`useActionState` against `submitFeedback`), rendered from `lib/feedback.ts` field definitions.                                                                                                                       |
-| `LoginButton`   | **server**                  | "Login with <provider>" link into the OIDC route handler; label from `OIDC_PROVIDER_NAME`.                                                                                                                                               |
-| `AdminSidebar`  | **client**                  | Role-aware nav, active-state highlighting, and logout.                                                                                                                                                                                   |
-| `RoleBadge`     | **server**                  | Colored badge for a user role.                                                                                                                                                                                                           |
-| `StatusBadge`   | **server**                  | Colored badge for a feedback workflow status.                                                                                                                                                                                            |
-| `Footer`        | **server**                  | Static links and text; no interactivity.                                                                                                                                                                                                 |
-| `Terminal`      | **server**                  | A static, pre-rendered `fin up` output mockup. The blinking cursor is pure CSS (`.cursor-blink`), so no JS is needed.                                                                                                                    |
-| `Prose` exports | **server**                  | `PageHeader`, `H2`, `H3`, `P`, `Lead`, `Callout`, `RefTable`, `Code`, `Pager` — presentational primitives with no state.                                                                                                                 |
-| `icons`         | **server**                  | Inline SVGs: `FinLogo` plus an `Icon` map (`bolt`, `plug`, `route`, `stack`, `shield`, `feather`, `copy`, `check`, `terminal`, `arrow`, `github`, `menu`, `close`, `link`, `chat`, `logout`, `inbox`). All `currentColor`, 1.6px stroke. |
+| Component          | Type                        | Why                                                                                                                                                                                                                                      |
+| ------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NavBar`           | **client** (`"use client"`) | Uses `usePathname()` to highlight the active top-level link.                                                                                                                                                                             |
+| `Sidebar`          | **client**                  | `usePathname()` for active state + `useState` for the mobile drawer. Renders from `NAV`.                                                                                                                                                 |
+| `CodeBlock`        | **client**                  | Clipboard copy (`navigator.clipboard`) + `useState` for the copied flag. Also does the custom highlighting.                                                                                                                              |
+| `PlugCatalog`      | **client**                  | Interactive plug catalog on the plugs docs page.                                                                                                                                                                                         |
+| `FeedbackFab`      | **client**                  | Floating button + popup (open state, request-type picker) rendered from the root layout.                                                                                                                                                 |
+| `FeedbackForm`     | **client**                  | Type-specific form (`useActionState` against `submitFeedback`), rendered from `lib/feedback.ts` field definitions.                                                                                                                       |
+| `LoginButton`      | **server**                  | "Login with <provider>" link into the OIDC route handler; label from `OIDC_PROVIDER_NAME`.                                                                                                                                               |
+| `AdminSidebar`     | **client**                  | Role-aware nav, active-state highlighting, and logout.                                                                                                                                                                                   |
+| `PlugMetadataForm` | **client**                  | Registry: edit a plug's description and type (`useActionState`).                                                                                                                                                                         |
+| `ApiClientForm`    | **client**                  | Registry: create an API client and show its secret once (`useActionState`).                                                                                                                                                              |
+| `AuditTable`       | **server**                  | Registry audit-log table: actor, action, target, result, IP, duration, details.                                                                                                                                                          |
+| `RegistryBadge`    | **server**                  | `Pill`, `VersionStateBadge`, `OutcomeBadge` — registry pills in the `StatusBadge` shape.                                                                                                                                                 |
+| `RoleBadge`        | **server**                  | Colored badge for a user role.                                                                                                                                                                                                           |
+| `StatusBadge`      | **server**                  | Colored badge for a feedback workflow status.                                                                                                                                                                                            |
+| `Footer`           | **server**                  | Static links and text; no interactivity.                                                                                                                                                                                                 |
+| `Terminal`         | **server**                  | A static, pre-rendered `fin up` output mockup. The blinking cursor is pure CSS (`.cursor-blink`), so no JS is needed.                                                                                                                    |
+| `Prose` exports    | **server**                  | `PageHeader`, `H2`, `H3`, `P`, `Lead`, `Callout`, `RefTable`, `Code`, `Pager` — presentational primitives with no state.                                                                                                                 |
+| `icons`            | **server**                  | Inline SVGs: `FinLogo` plus an `Icon` map (`bolt`, `plug`, `route`, `stack`, `shield`, `feather`, `copy`, `check`, `terminal`, `arrow`, `github`, `menu`, `close`, `link`, `chat`, `logout`, `inbox`). All `currentColor`, 1.6px stroke. |
 
 Rule of thumb: a component is a Server Component **unless** it needs a browser
 hook (`usePathname`, `useState`, `navigator`, event handlers) — then and only then
@@ -269,3 +279,8 @@ When editing layout, preserve all three. Code blocks themselves scroll via
   panel are isolated to `/feedback` and `/ap/**` so that runtime surface area
   (a database, sessions, an OIDC login) never touches the docs routes. Hosting must
   therefore be able to run server code, not just serve static files.
+- **Plug registry in the docs app.** The registry shares this app's database,
+  OIDC admin panel, roles and deployment instead of running as its own
+  service. The cost: `fin plugs install` depends on this site being up, so a
+  broken deploy can break installs. The API is small and CDN-cacheable, which
+  keeps that risk low.

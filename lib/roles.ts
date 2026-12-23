@@ -40,6 +40,15 @@ export function canTriage(role: Role): boolean {
   return role === "admin" || role === "editor";
 }
 
+/**
+ * Admins and editors manage published plug versions (yank/unyank, edit plug
+ * metadata). API clients and the registry audit log are admin-only
+ * (canManageUsers).
+ */
+export function canManagePlugs(role: Role): boolean {
+  return role === "admin" || role === "editor";
+}
+
 /** An admin may change, disable, or delete anyone except themselves. */
 export function canChangeUser(actorId: number, targetId: number): boolean {
   return actorId !== targetId;

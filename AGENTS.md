@@ -46,15 +46,19 @@ app/
     page.tsx              # Introduction
     <slug>/page.tsx       # one folder per docs section
   feedback/               # public feedback form (page.tsx) + submitFeedback server action (actions.ts)
+  api/v1/plugs/           # plug registry API (REGISTRY.md): GET list/plug/versions/version/download, POST publish
   ap/                     # admin panel (dynamic, NeonDB-backed)
     actions.ts            # logout / updateStatus / user-management server actions
+    registry-actions.ts   # yank/unyank, plug metadata, API client create/revoke (audited)
     login/page.tsx        # admin sign-in ("Login with <OIDC_PROVIDER_NAME>")
     auth/login/route.ts   # GET: start the OIDC flow (PKCE/state/nonce -> redirect to the IdP)
     auth/callback/route.ts # GET: finish the flow, create the session
-    (panel)/              # auth-gated shell: layout.tsx, overview, users/, [type]/ list, [type]/[id]/ detail
+    (panel)/              # auth-gated shell: layout.tsx, overview, users/, [type]/ list, [type]/[id]/ detail,
+                          # plugs/, plugs/[name]/, clients/, clients/[id]/, audit/ (plug registry)
 proxy.ts                  # /ap/** IP allowlist (ADMIN_IP_ALLOWLIST)
 components/               # NavBar, Sidebar, Footer, Terminal, CodeBlock, PlugCatalog, Prose, icons,
-                          # FeedbackFab, FeedbackForm, LoginButton, AdminSidebar, StatusBadge, RoleBadge
+                          # FeedbackFab, FeedbackForm, LoginButton, AdminSidebar, StatusBadge, RoleBadge,
+                          # PlugMetadataForm, ApiClientForm, AuditTable, RegistryBadge (registry)
 lib/
   content.ts              # single source of truth: NAV, COMMAND_GROUPS, PROJECT_ENV, SYSTEM_ENV, LABELS, HIGHLIGHTS, INSTALL_ONE_LINER
   feedback.ts             # feedback domain model: request types, per-type fields, statuses, validation
@@ -66,7 +70,16 @@ lib/
   roles.ts                # pure: admin | editor | member, permission helpers
   users-store.ts          # users table queries (server-only)
   ip-allowlist.ts         # pure: ADMIN_IP_ALLOWLIST parsing/matching (IPv4/IPv6/CIDR)
-scripts/db-setup.mjs      # `npm run db:setup` — creates feedback/users/session tables
+  plug-versions.ts        # pure: plug version parsing/ordering (8.12.2 < 8.12.2-1 < 8.12.3)
+  plug-registry.ts        # pure: plug names/types, upload-field validation, plug-source checks
+  registry.ts             # registry operations: reads, the publish flow, yank, metadata
+  registry-store.ts       # plugs / plug_versions queries (server-only)
+  registry-api.ts         # route plumbing: responses, serializers, upload parsing, withClientAuth
+  api-clients.ts          # API client credentials (scrypt-hashed secrets, HTTP Basic)
+  audit-store.ts          # audit_logs: record, rate-limit counts, filters, per-client stats
+  object-store.ts         # Neon Object Storage via the AWS SDK (lazy, server-only)
+scripts/schema.mjs        # all DDL (core + registry), shared by db:setup and the registry tests
+scripts/db-setup.mjs      # `npm run db:setup` — applies scripts/schema.mjs
 tests/                    # vitest
 next.config.ts            # empty (defaults)
 postcss.config.mjs        # Tailwind v4 via @tailwindcss/postcss
@@ -95,9 +108,10 @@ Don't use long relative paths (`../../components/...`) across directories.
   `"use client"` directive _only_ if a component uses a browser hook or API:
   `usePathname`, `useState`/`useEffect`, event handlers, `navigator.*`. Today
   the client components are `NavBar`, `Sidebar`, `CodeBlock`, `PlugCatalog`,
-  `FeedbackFab`, `FeedbackForm`, and `AdminSidebar`. Everything
-  else (`Prose`, `Terminal`, `Footer`, `icons`, `StatusBadge`, `RoleBadge`,
-  `LoginButton`) is a server
+  `FeedbackFab`, `FeedbackForm`, `AdminSidebar`, `PlugMetadataForm`, and
+  `ApiClientForm`. Everything else (`Prose`, `Terminal`, `Footer`, `icons`,
+  `StatusBadge`, `RoleBadge`, `LoginButton`, `AuditTable`, `RegistryBadge`) is
+  a server
   component — keep it that way unless you genuinely need interactivity.
 - **Style with theme-token utilities, not arbitrary hex — and not arbitrary
   `var()`.** Use the generated utilities: `bg-panel`, `bg-bg-soft`, `text-accent`,
@@ -110,23 +124,34 @@ Don't use long relative paths (`../../components/...`) across directories.
   Turbopack **dev** scanner mis-parses these against Next's streaming HTML and
   produces broken CSS (a 500 in `next dev` that does _not_ surface in
   `next build`). Always use the token utility instead.
-- **Docs stay static; only `/feedback` and `/ap/**` may be dynamic.** `/` and
+- **Docs stay static; only `/feedback`, `/ap/**` and `/api/v1/plugs/**` may be
+  dynamic.** `/` and
   every `/docs/**` route must always prerender (`npm run build` shows `○`/`●`
   for them). Don't add server data fetching, runtime env-var dependencies, or
   dynamic APIs (`cookies()`, `headers()`, `searchParams`, `connection()`) to the
   landing page, docs pages, or any layout above them — the root layout in
-  particular must stay static. `/feedback` (form + server action) and `/ap/**`
-  (admin panel, reads NeonDB per request) are the only routes allowed to be
-  dynamic. No API routes, except the two OIDC route handlers under
-  `app/ap/auth/*`. `proxy.ts` exists only for the `/ap/**` IP allowlist and its
+  particular must stay static. `/feedback` (form + server action), `/ap/**`
+  (admin panel, reads NeonDB per request) and the plug registry API
+  (`app/api/v1/plugs/**`, see REGISTRY.md) are the only routes allowed to be
+  dynamic. No other API routes: besides the registry, the only route handlers
+  are the two OIDC handlers under `app/ap/auth/*`. `proxy.ts` exists only for the `/ap/**` IP allowlist and its
   matcher must stay `/ap/:path*` so the docs remain static.
 - **Database rules.** The NeonDB client in `lib/db.ts` is lazy — it must never
   run at module load, or the static build breaks when `DATABASE_URL` is unset.
-  Only server actions and `/ap/**` query it. Every `/ap` page **and** every admin
-  server action calls `requireUser()`, `requireEditor()` or `requireAdmin()`
-  itself; a layout check is not a security
-  boundary. Use the Neon tagged-template client (parameterized) — never string
-  concatenation.
+  Only server actions, `/ap/**` and the registry API query it (the object store
+  in `lib/object-store.ts` is lazy the same way). Every `/ap` page **and**
+  every admin server action calls `requireUser()`, `requireEditor()` or
+  `requireAdmin()` itself (registry actions: `canManagePlugs` or
+  `requireAdmin()`); a layout check is not a security boundary. Use the Neon
+  tagged-template client (parameterized) — never string concatenation. Schema
+  changes go in `scripts/schema.mjs` as idempotent DDL. The Neon HTTP driver
+  has no interactive transactions: hold invariants with single statements,
+  constraints, or one `sql.transaction([...])`.
+- **Registry rules.** Published plug versions are immutable: never add a path
+  that changes a published version's bytes, sha256 or object key — yank
+  instead. Every private registry call goes through `withClientAuth`
+  (`lib/registry-api.ts`: client auth, rate limits, audit). Never log or store
+  client secrets; only scrypt hashes.
 - **Reuse the prose primitives.** Build docs pages from `PageHeader`, `H2`, `H3`,
   `P`, `Lead`, `Callout`, `RefTable`, `Code`, `Pager`, and `CodeBlock` rather
   than raw tags, so typography and spacing stay consistent.
@@ -199,8 +224,9 @@ no env to build, and OIDC env is read lazily per request, never at module load.
   `/ap/auth/callback` (`${APP_URL}/ap/auth/callback` is the redirect URI to
   register). A DB-backed session (`admin_sessions`, cookie `fin_admin_session`)
   follows; logout is local only.
-- **Roles:** `admin` (everything, incl. `/ap/users`), `editor` (view/triage
-  feedback), `member` (signed in, sees only an "awaiting approval" page).
+- **Roles:** `admin` (everything, incl. `/ap/users`, registry API clients and
+  the audit log), `editor` (view/triage feedback; manage plugs — yank/unyank,
+  edit metadata), `member` (signed in, sees only an "awaiting approval" page).
 - **Provisioning:** with `OIDC_JIT_PROVISIONING=true`, unknown users are created
   as `member` on first login; otherwise they are rejected. Promote the first
   admin by SQL: `UPDATE users SET role = 'admin' WHERE email = '…';`. After that
@@ -231,8 +257,10 @@ After changes, `npm run typecheck`, `npm run lint`, `npm test`, and
   and `.next/` is disposable build/inspection output — don't commit it or treat
   it as source.
 - **Don't add dependencies casually.** Runtime deps are `next`, `react`,
-  `react-dom`, `@neondatabase/serverless` (feedback storage), and `openid-client`
-  (admin login). Icons,
+  `react-dom`, `@neondatabase/serverless` (database), `openid-client` (admin
+  login), and `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` (registry
+  plug files); `@electric-sql/pglite` is a dev dependency for the registry's
+  database tests. Icons,
   prose, and code highlighting are all in-repo; prefer extending those over
   pulling in a library.
 - **Build-time version lookup.** `lib/version.ts` fetches the latest Fin release
@@ -241,3 +269,21 @@ After changes, `npm run typecheck`, `npm run lint`, `npm test`, and
   build error.
 
 See **DESIGN.md** for the full architecture, token list, and component catalog.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

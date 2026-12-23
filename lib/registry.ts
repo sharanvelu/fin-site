@@ -6,9 +6,15 @@
 import { createHash } from "node:crypto";
 import type { ObjectStore } from "./object-store";
 import {
+  checkDocs,
+  checkManifest,
   checkPlugSource,
+  docsKey,
   isPlugName,
+  manifestKey,
   objectKey,
+  parseFrontmatter,
+  type PlugManifest,
   type PlugType,
   type UploadFields,
 } from "./plug-registry";
@@ -101,6 +107,84 @@ export async function readVersionFile(
   return body;
 }
 
+/** A published version's docs, verified against their recorded sha256s. */
+export type VersionDocs = {
+  title: string;
+  summary: string;
+  /** The README body, frontmatter removed. */
+  markdown: string;
+  manifest: PlugManifest;
+  docsSha256: string;
+  manifestSha256: string;
+};
+
+async function readVerified(
+  store: ObjectStore,
+  key: string,
+  expected: string,
+  what: string,
+): Promise<Uint8Array> {
+  const body = await store.get(key);
+  const actual = sha256Hex(body);
+  if (actual !== expected) {
+    throw new RegistryError(
+      500,
+      "integrity",
+      `The stored ${what} does not match its published sha256`,
+      { expected, actual },
+    );
+  }
+  return body;
+}
+
+/**
+ * A published version's docs (README + manifest), or null when the version
+ * was published without docs. Both objects are checked against the sha256s
+ * recorded at publish time.
+ */
+export async function readVersionDocs(
+  store: ObjectStore,
+  plug: PlugRow,
+  version: VersionRow,
+): Promise<VersionDocs | null> {
+  if (
+    !version.docs_key ||
+    !version.docs_sha256 ||
+    !version.manifest_key ||
+    !version.manifest_sha256
+  ) {
+    return null;
+  }
+  const label = `${plug.name} ${version.version}`;
+  const [readme, manifest] = await Promise.all([
+    readVerified(
+      store,
+      version.docs_key,
+      version.docs_sha256,
+      `docs of ${label}`,
+    ),
+    readVerified(
+      store,
+      version.manifest_key,
+      version.manifest_sha256,
+      `manifest of ${label}`,
+    ),
+  ]);
+  const decoder = new TextDecoder("utf-8");
+  const parsed = parseFrontmatter(decoder.decode(readme));
+  return {
+    title: parsed?.data.title ?? plug.name,
+    summary: parsed?.data.summary ?? version.description,
+    markdown: parsed?.body ?? decoder.decode(readme),
+    manifest: JSON.parse(decoder.decode(manifest)) as PlugManifest,
+    docsSha256: version.docs_sha256,
+    manifestSha256: version.manifest_sha256,
+  };
+}
+
+/** The docs parts of a publish: the plug's README.md and its manifest. */
+export type DocsUpload = { readme: Uint8Array; manifest: Uint8Array };
+
 export type PublishResult = {
   status: "created" | "unchanged";
   plug: PlugRow;
@@ -117,9 +201,15 @@ function sha256Hex(data: Uint8Array): string {
  *  2. find-or-create the plug; an already-published identical version is a
  *     no-op ("unchanged"), different bytes or a version lower than the newest
  *     published one are rejected (409) unless the upload is a backfill;
- *  3. reserve the version as `pending`, upload the file, then mark it
- *     `published` (refreshing the plug's metadata when it is the newest).
+ *  3. reserve the version as `pending`, upload the file (and its docs), then
+ *     mark it `published` (refreshing the plug's metadata when it is the
+ *     newest).
  * A failed upload leaves an invisible `pending` row; retrying is safe.
+ *
+ * Docs are immutable with the version: a published version is "unchanged"
+ * only when both its file and its README match. The manifest is generated
+ * from the file, so it is not compared: the one stored at first publish
+ * stays, and later regenerations (e.g. by a newer fincli) are ignored.
  */
 export async function publishVersion(
   store: ObjectStore,
@@ -127,6 +217,7 @@ export async function publishVersion(
   fields: UploadFields,
   file: Uint8Array,
   publishedBy: number | null,
+  docs: DocsUpload | null = null,
 ): Promise<PublishResult> {
   const { version } = fields;
   const sha256 = sha256Hex(file);
@@ -144,6 +235,17 @@ export async function publishVersion(
   if (problems.length) {
     throw badRequest("The plug file does not match the request", problems);
   }
+  let docsSha256: string | null = null;
+  if (docs) {
+    const docsProblems = [
+      ...checkDocs(docs.readme).problems,
+      ...checkManifest(docs.manifest, name, version).problems,
+    ];
+    if (docsProblems.length) {
+      throw badRequest("The docs are invalid", docsProblems);
+    }
+    docsSha256 = sha256Hex(docs.readme);
+  }
 
   const meta = {
     type: fields.type,
@@ -155,13 +257,24 @@ export async function publishVersion(
   const explainRejection = async (): Promise<PublishResult> => {
     const existing = await findVersion(plug.id, version);
     if (existing?.status === "published") {
-      if (existing.sha256 === sha256) {
-        return { status: "unchanged", plug, version: existing };
+      if (existing.sha256 !== sha256) {
+        throw conflict(
+          `${name} ${version} is already published with different content; release a new version`,
+          { publishedSha256: existing.sha256, uploadedSha256: sha256 },
+        );
       }
-      throw conflict(
-        `${name} ${version} is already published with different content; release a new version`,
-        { publishedSha256: existing.sha256, uploadedSha256: sha256 },
-      );
+      if ((existing.docs_sha256 ?? null) !== docsSha256) {
+        throw conflict(
+          existing.docs_sha256
+            ? `${name} ${version} is already published with different docs; release a new version`
+            : `${name} ${version} is already published without docs; release a new version`,
+          {
+            publishedDocsSha256: existing.docs_sha256,
+            uploadedDocsSha256: docsSha256,
+          },
+        );
+      }
+      return { status: "unchanged", plug, version: existing };
     }
     const newest = await newestPublishedVersion(plug.id);
     throw conflict(
@@ -180,12 +293,36 @@ export async function publishVersion(
     objectKey: objectKey(name, version),
     sha256,
     sizeBytes: file.byteLength,
+    docs:
+      docs && docsSha256
+        ? {
+            docsKey: docsKey(name, version),
+            docsSha256,
+            docsSize: docs.readme.byteLength,
+            manifestKey: manifestKey(name, version),
+            manifestSha256: sha256Hex(docs.manifest),
+          }
+        : null,
     publishedBy,
     allowLower: fields.backfill,
   });
   if (!reserved) return explainRejection();
 
   await store.put(reserved.object_key, file, sha256);
+  if (docs && reserved.docs_key && reserved.manifest_key) {
+    await store.put(
+      reserved.docs_key,
+      docs.readme,
+      reserved.docs_sha256!,
+      "text/markdown; charset=utf-8",
+    );
+    await store.put(
+      reserved.manifest_key,
+      docs.manifest,
+      reserved.manifest_sha256!,
+      "application/json",
+    );
+  }
 
   const published = await markPublished(reserved);
   return {

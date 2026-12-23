@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fields,
   MemoryStore,
+  plugDocs,
+  plugManifest,
   plugSource,
   testSql,
   type FakeSql,
@@ -160,6 +162,117 @@ describe("registry (PGlite)", () => {
       expect((await store_.findPlug("redis"))?.description).toBe(
         "Edited by an admin",
       );
+    });
+  });
+
+  describe("docs", () => {
+    const withDocs = (
+      name: string,
+      version: string,
+      readme = plugDocs(),
+      manifest = plugManifest(name, version),
+    ) =>
+      registry.publishVersion(
+        store,
+        name,
+        fields(version),
+        plugSource(name, version),
+        null,
+        { readme, manifest },
+      );
+
+    it("stores README and manifest next to the file, with their sha256s", async () => {
+      const result = await withDocs("redis", "8.12.2");
+      expect(result.status).toBe("created");
+      expect(result.version).toMatchObject({
+        docs_key: "plugs/redis/8.12.2/README.md",
+        manifest_key: "plugs/redis/8.12.2/manifest.json",
+        docs_size: plugDocs().byteLength,
+      });
+      expect(store.objects.get("plugs/redis/8.12.2/README.md")?.sha256).toBe(
+        result.version.docs_sha256,
+      );
+      expect(
+        store.objects.get("plugs/redis/8.12.2/manifest.json")?.sha256,
+      ).toBe(result.version.manifest_sha256);
+
+      const docs = await registry.readVersionDocs(
+        store,
+        result.plug,
+        result.version,
+      );
+      expect(docs).toMatchObject({
+        title: "Redis",
+        summary: "Redis for local development.",
+        markdown: "## Overview\n\nA cache.\n",
+        manifest: { name: "redis", version: "8.12.2" },
+      });
+    });
+
+    it("is immutable with the version", async () => {
+      await withDocs("redis", "8.12.2");
+      // Identical README: unchanged, even when the manifest was regenerated.
+      const again = await withDocs(
+        "redis",
+        "8.12.2",
+        plugDocs(),
+        plugManifest("redis", "8.12.2", { description: "regenerated" }),
+      );
+      expect(again.status).toBe("unchanged");
+      const stored = await registry.readVersionDocs(
+        store,
+        again.plug,
+        again.version,
+      );
+      expect(stored?.manifest.description).toBe("test plug");
+
+      const changed = await rejection(
+        withDocs("redis", "8.12.2", plugDocs("Redis", "## Changed\n")),
+      );
+      expect(changed.status).toBe(409);
+      expect(changed.message).toMatch(/different docs/);
+
+      const dropped = await rejection(publish("redis", "8.12.2"));
+      expect(dropped.status).toBe(409);
+    });
+
+    it("never adds docs to a version published without them", async () => {
+      await publish("redis", "8.12.2");
+      const error = await rejection(withDocs("redis", "8.12.2"));
+      expect(error.status).toBe(409);
+      expect(error.message).toMatch(/published without docs/);
+      const { plug, version } = await registry.getVersionDetail(
+        "redis",
+        "8.12.2",
+      );
+      expect(await registry.readVersionDocs(store, plug, version)).toBeNull();
+    });
+
+    it("rejects invalid docs or a mismatched manifest before storing anything", async () => {
+      const bad = await rejection(
+        withDocs(
+          "redis",
+          "8.12.2",
+          new TextEncoder().encode("no frontmatter"),
+          plugManifest("redis", "9.0.0"),
+        ),
+      );
+      expect(bad.status).toBe(400);
+      expect(bad.details).toEqual([
+        expect.stringMatching(/frontmatter/),
+        "manifest version '9.0.0', expected '8.12.2'",
+      ]);
+      expect(store.objects.size).toBe(0);
+    });
+
+    it("refuses to read docs whose stored bytes changed", async () => {
+      const result = await withDocs("redis", "8.12.2");
+      store.objects.get("plugs/redis/8.12.2/README.md")!.body = plugDocs("X");
+      const error = await rejection(
+        registry.readVersionDocs(store, result.plug, result.version),
+      );
+      expect(error.status).toBe(500);
+      expect(error.code).toBe("integrity");
     });
   });
 

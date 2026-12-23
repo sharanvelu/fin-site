@@ -84,6 +84,8 @@ export async function setVersionYankedAction(
   );
   revalidatePath(`/ap/plugs/${name}`);
   revalidatePath("/ap/plugs");
+  // A yank can move `latest`, so the public plug pages change too.
+  revalidatePath(`/docs/plugs/${name}`, "layout");
 }
 
 export type CreateClientState =

@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MemoryStore,
+  plugDocs,
+  plugManifest,
   plugSource,
   testSql,
   type FakeSql,
@@ -26,6 +28,8 @@ const fileRoute =
   await import("@/app/api/v1/plugs/[name]/versions/[version]/file/route");
 const sourceRoute =
   await import("@/app/api/v1/plugs/[name]/versions/[version]/source/route");
+const docsRoute =
+  await import("@/app/api/v1/plugs/[name]/versions/[version]/docs/route");
 
 const BASE = "https://fin.test";
 const ctx = <T>(params: T) => ({ params: Promise.resolve(params) });
@@ -36,6 +40,7 @@ function upload(
   auth: string | null,
   overrides: Record<string, string> = {},
   ip = "203.0.113.7",
+  parts: Partial<Record<"docs" | "manifest", File>> = {},
 ) {
   const form = new FormData();
   form.set("version", version);
@@ -44,6 +49,7 @@ function upload(
   form.set("commands", JSON.stringify(["shell", "cli"]));
   form.set("file", new File([plugSource(name, version)], `${name}.py`));
   for (const [k, v] of Object.entries(overrides)) form.set(k, v);
+  for (const [k, v] of Object.entries(parts)) if (v) form.set(k, v);
   const headers = new Headers({
     "x-forwarded-for": ip,
     "user-agent": "vitest",
@@ -351,5 +357,84 @@ describe("registry API routes", () => {
       ctx({ name: "redis", version: "8.12.2" }),
     );
     expect(corrupt.status).toBe(500);
+  });
+
+  const docsParts = (name: string, version: string) => ({
+    docs: new File([plugDocs()], "README.md"),
+    manifest: new File([plugManifest(name, version)], "manifest.json"),
+  });
+
+  it("publishes docs with a version and serves them as immutable JSON", async () => {
+    const res = await versionsRoute.POST(
+      upload(
+        "redis",
+        "8.12.2",
+        auth,
+        {},
+        undefined,
+        docsParts("redis", "8.12.2"),
+      ),
+      ctx({ name: "redis" }),
+    );
+    expect(res.status).toBe(201);
+    const published = await res.json();
+    expect(published.docs_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(published.docs_url).toBe(
+      `${BASE}/api/v1/plugs/redis/versions/8.12.2/docs`,
+    );
+    const [log] = await audits("version.publish");
+    expect(log.metadata).toMatchObject({ docs_sha256: published.docs_sha256 });
+
+    const docs = await docsRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "8.12.2" }),
+    );
+    expect(docs.status).toBe(200);
+    expect(docs.headers.get("cache-control")).toContain("immutable");
+    expect(await docs.json()).toMatchObject({
+      name: "redis",
+      version: "8.12.2",
+      title: "Redis",
+      summary: "Redis for local development.",
+      markdown: "## Overview\n\nA cache.\n",
+      manifest: { schema: 1, name: "redis" },
+      docs_sha256: published.docs_sha256,
+    });
+
+    const latest = await docsRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "latest" }),
+    );
+    expect(latest.status).toBe(302);
+    expect(latest.headers.get("location")).toBe(
+      `${BASE}/api/v1/plugs/redis/versions/8.12.2/docs`,
+    );
+  });
+
+  it("answers no_docs for a version published without docs", async () => {
+    const body = await (await publish("redis", "8.12.2")).json();
+    expect(body).toMatchObject({ docs_sha256: null, docs_url: null });
+    const res = await docsRoute.GET(
+      new Request(`${BASE}/x`),
+      ctx({ name: "redis", version: "8.12.2" }),
+    );
+    expect(res.status).toBe(404);
+    expect((await res.json()).error.code).toBe("no_docs");
+  });
+
+  it("requires docs and manifest together, correctly named", async () => {
+    const { docs, manifest } = docsParts("redis", "8.12.2");
+    for (const parts of [
+      { docs },
+      { manifest },
+      { docs: new File([plugDocs()], "docs.md"), manifest },
+    ]) {
+      const res = await versionsRoute.POST(
+        upload("redis", "8.12.2", auth, {}, undefined, parts),
+        ctx({ name: "redis" }),
+      );
+      expect(res.status).toBe(400);
+    }
+    expect(store.objects.size).toBe(0);
   });
 });

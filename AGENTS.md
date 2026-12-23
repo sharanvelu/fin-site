@@ -45,8 +45,9 @@ app/
     layout.tsx            # docs shell: Sidebar + max-w-3xl article column
     page.tsx              # Introduction
     <slug>/page.tsx       # one folder per docs section
+    plugs/[plug]/         # plug pages from the registry (ISR): page.tsx (latest) + [version]/page.tsx
   feedback/               # public feedback form (page.tsx) + submitFeedback server action (actions.ts)
-  api/v1/plugs/           # plug registry API (REGISTRY.md): GET list/plug/versions/version/download, POST publish
+  api/v1/plugs/           # plug registry API (REGISTRY.md): GET list/plug/versions/version/source/file/docs/download, POST publish
   ap/                     # admin panel (dynamic, NeonDB-backed)
     actions.ts            # logout / updateStatus / user-management server actions
     registry-actions.ts   # yank/unyank, plug metadata, API client create/revoke (audited)
@@ -56,7 +57,8 @@ app/
     (panel)/              # auth-gated shell: layout.tsx, overview, users/, [type]/ list, [type]/[id]/ detail,
                           # plugs/, plugs/[name]/, clients/, clients/[id]/, audit/ (plug registry)
 proxy.ts                  # /ap/** IP allowlist (ADMIN_IP_ALLOWLIST)
-components/               # NavBar, Sidebar, Footer, Terminal, CodeBlock, PlugCatalog, Prose, icons,
+components/               # NavBar, Sidebar, Footer, Terminal, CodeBlock, RegistryPlugList, Prose, icons,
+                          # PlugPage, PlugDocs, PlugManifestSections (plug pages),
                           # FeedbackFab, FeedbackForm, LoginButton, AdminSidebar, StatusBadge, RoleBadge,
                           # PlugMetadataForm, ApiClientForm, AuditTable, RegistryBadge (registry)
 lib/
@@ -71,7 +73,9 @@ lib/
   users-store.ts          # users table queries (server-only)
   ip-allowlist.ts         # pure: ADMIN_IP_ALLOWLIST parsing/matching (IPv4/IPv6/CIDR)
   plug-versions.ts        # pure: plug version parsing/ordering (8.12.2 < 8.12.2-1 < 8.12.3)
-  plug-registry.ts        # pure: plug names/types, upload-field validation, plug-source checks
+  plug-registry.ts        # pure: plug names/types, upload-field validation, plug-source/docs/manifest checks
+  markdown.ts             # pure: the plug-README Markdown subset → block AST (rendered as text only)
+  plug-page.ts            # plug page data: a version, its docs (or the nearest newer one's), the version list
   registry.ts             # registry operations: reads, the publish flow, yank, metadata
   registry-store.ts       # plugs / plug_versions queries (server-only)
   registry-api.ts         # route plumbing: responses, serializers, upload parsing, withClientAuth
@@ -107,7 +111,7 @@ Don't use long relative paths (`../../components/...`) across directories.
 - **Server Components by default; `"use client"` only when required.** Add the
   `"use client"` directive _only_ if a component uses a browser hook or API:
   `usePathname`, `useState`/`useEffect`, event handlers, `navigator.*`. Today
-  the client components are `NavBar`, `Sidebar`, `CodeBlock`, `PlugCatalog`,
+  the client components are `NavBar`, `Sidebar`, `CodeBlock`, `RegistryPlugList`,
   `FeedbackFab`, `FeedbackForm`, `AdminSidebar`, `PlugMetadataForm`, and
   `ApiClientForm`. Everything else (`Prose`, `Terminal`, `Footer`, `icons`,
   `StatusBadge`, `RoleBadge`, `LoginButton`, `AuditTable`, `RegistryBadge`) is
@@ -136,6 +140,12 @@ Don't use long relative paths (`../../components/...`) across directories.
   dynamic. No other API routes: besides the registry, the only route handlers
   are the two OIDC handlers under `app/ap/auth/*`. `proxy.ts` exists only for the `/ap/**` IP allowlist and its
   matcher must stay `/ap/:path*` so the docs remain static.
+  **One exception — plug pages.** `/docs/plugs/[plug]` and
+  `/docs/plugs/[plug]/[version]` render from the plug registry (each version's
+  README + manifest, via `lib/plug-page.ts`). They are ISR: `generateStaticParams`
+  returns `[]` (the build never touches the database), each page renders on
+  first request, `revalidate = 300`, and publishes/yanks revalidate them on
+  demand. The docs layout and `/docs/plugs` itself stay static.
 - **Database rules.** The NeonDB client in `lib/db.ts` is lazy — it must never
   run at module load, or the static build breaks when `DATABASE_URL` is unset.
   Only server actions, `/ap/**` and the registry API query it (the object store
@@ -190,6 +200,33 @@ Don't use long relative paths (`../../components/...`) across directories.
    matching `title` and `href` (`/docs/<slug>`). The sidebar and active-state
    highlighting are driven by `NAV` — a page not listed there won't appear in
    navigation. Keep `Pager` prev/next consistent with the `NAV` order.
+
+## Plug pages (from the registry)
+
+There is no plug data in this repo. Every plug's page —
+`/docs/plugs/<name>` (latest) and `/docs/plugs/<name>/<version>` — renders the
+`README.md` and `manifest.json` that fin-plugs publishes with each version
+(REGISTRY.md → _Docs_). Docs are immutable per version; a version published
+without docs shows the nearest newer version's docs with a notice. The page is
+built by `components/PlugPage.tsx`: header, version links, Install, then the
+README, with the manifest's sections (environment variables, commands,
+containers) inserted after the README's first `##` section (or at the end).
+
+READMEs are rendered by `lib/markdown.ts` → `components/PlugDocs.tsx` as
+React text only — never `dangerouslySetInnerHTML`. The supported subset:
+
+- `---` frontmatter with `title` and `summary` (the page title and lead)
+- `##` / `###` headings (anchor ids are slugs; `#` counts as `##`)
+- paragraphs, `**bold**`, `` `code` ``, `[text](url)` — `https://`, `/docs/…`
+  or `#anchor` links only; any other link renders as its text
+- `-` bullet lists
+- fenced code: ` ```dotenv filename=.env ` (language, optional filename)
+- pipe tables with a `| --- |` separator row
+- callouts: `> [!NOTE] Title`, `> [!TIP] …`, `> [!WARNING] …`, then `> body`
+  lines (a plain `>` quote is a note)
+
+No raw HTML (the registry rejects it). Don't write env-var, command or
+container tables in a README — the manifest renders them from the plug itself.
 
 ## How to add or edit commands / env vars
 

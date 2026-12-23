@@ -11,10 +11,13 @@ import {
 import { countRecent, recordAudit } from "./audit-store";
 import { clientIpFromHeaders } from "./ip-allowlist";
 import {
+  MAX_DOCS_BYTES,
+  MAX_MANIFEST_BYTES,
   isPlugName,
   validateUploadFields,
   type UploadFields,
 } from "./plug-registry";
+import type { DocsUpload } from "./registry";
 import { RegistryError, badRequest } from "./registry-errors";
 import { registryLimits } from "./registry-limits";
 import type { PlugRow, PlugSummaryRow, VersionRow } from "./registry-store";
@@ -69,6 +72,11 @@ export function downloadUrl(origin: string, name: string, version: string) {
   return `${origin}/api/v1/plugs/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/download`;
 }
 
+/** A version's docs: README + manifest as JSON (immutable per version). */
+export function docsUrl(origin: string, name: string, version: string) {
+  return `${origin}/api/v1/plugs/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/docs`;
+}
+
 export function serializeSummary(plug: PlugSummaryRow) {
   return {
     name: plug.name,
@@ -93,9 +101,11 @@ export function serializeVersion(origin: string, plug: PlugRow, v: VersionRow) {
     yanked: v.yanked_at !== null,
     yank_reason: v.yank_reason,
     file: `${plug.name}.py`,
+    docs_sha256: v.docs_sha256,
     source_url: sourceUrl(origin, plug.name, v.version),
     file_url: fileUrl(origin, plug.name, v.version),
     download_url: downloadUrl(origin, plug.name, v.version),
+    docs_url: v.docs_sha256 ? docsUrl(origin, plug.name, v.version) : null,
   };
 }
 
@@ -110,23 +120,48 @@ export function serializeVersionList(
     sha256: v.sha256,
     size: v.size_bytes,
     yanked: v.yanked_at !== null,
+    docs_sha256: v.docs_sha256,
     source_url: sourceUrl(origin, plug.name, v.version),
     file_url: fileUrl(origin, plug.name, v.version),
     download_url: downloadUrl(origin, plug.name, v.version),
+    docs_url: v.docs_sha256 ? docsUrl(origin, plug.name, v.version) : null,
   }));
 }
 
 /* ---------- upload parsing ----------------------------------------------- */
 
+/** An optional upload part: its bytes, or null when absent. */
+async function optionalPart(
+  form: FormData,
+  field: string,
+  filename: string,
+  max: number,
+): Promise<Uint8Array | null> {
+  const part = form.get(field);
+  if (part === null) return null;
+  if (!(part instanceof File)) throw badRequest(`${field} must be a file`);
+  if (part.name && part.name !== filename) {
+    throw badRequest(`${field} must be named ${filename} (got ${part.name})`);
+  }
+  if (part.size === 0) throw badRequest(`${field} is empty`);
+  if (part.size > max) throw badRequest(`${field} is larger than ${max} bytes`);
+  return new Uint8Array(await part.arrayBuffer());
+}
+
 /**
  * The multipart publish body: version, type, description, commands (a JSON
- * array string, or repeated fields), optional sha256 and backfill, and file
- * (<name>.py).
+ * array string, or repeated fields), optional sha256 and backfill, file
+ * (<name>.py), and optionally the docs: `docs` (README.md) together with
+ * `manifest` (manifest.json) — both or neither.
  */
 export async function parseUpload(
   name: string,
   request: Request,
-): Promise<{ fields: UploadFields; file: Uint8Array }> {
+): Promise<{
+  fields: UploadFields;
+  file: Uint8Array;
+  docs: DocsUpload | null;
+}> {
   if (!isPlugName(name)) {
     throw badRequest(
       `'${name}' is not a valid plug name (lowercase letters, digits, dashes)`,
@@ -156,9 +191,20 @@ export async function parseUpload(
   const max = registryLimits.maxPlugBytes();
   if (file.size === 0) throw badRequest("The file is empty");
   if (file.size > max) throw badRequest(`The file is larger than ${max} bytes`);
+  const readme = await optionalPart(form, "docs", "README.md", MAX_DOCS_BYTES);
+  const manifest = await optionalPart(
+    form,
+    "manifest",
+    "manifest.json",
+    MAX_MANIFEST_BYTES,
+  );
+  if ((readme === null) !== (manifest === null)) {
+    throw badRequest("docs and manifest must be uploaded together");
+  }
   return {
     fields: result.fields,
     file: new Uint8Array(await file.arrayBuffer()),
+    docs: readme && manifest ? { readme, manifest } : null,
   };
 }
 

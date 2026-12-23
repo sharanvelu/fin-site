@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkDocs,
+  checkManifest,
   checkPlugSource,
+  docsKey,
   isPlugName,
+  manifestKey,
   objectKey,
+  parseFrontmatter,
   validateUploadFields,
   versionState,
 } from "@/lib/plug-registry";
+import { plugDocs, plugManifest } from "./registry-helpers";
+
+const enc = (s: string) => new TextEncoder().encode(s);
 
 const valid = {
   version: "8.12.2",
@@ -105,5 +113,113 @@ describe("plug registry model", () => {
     expect(versionState(v, 2)).toBe("published");
     expect(versionState({ ...v, yanked_at: new Date() }, 2)).toBe("yanked");
     expect(versionState({ ...v, status: "pending" }, null)).toBe("pending");
+  });
+
+  it("keys docs and manifest next to the plug file", () => {
+    expect(docsKey("redis", "8.12.2-1")).toBe("plugs/redis/8.12.2-1/README.md");
+    expect(manifestKey("redis", "8.12.2-1")).toBe(
+      "plugs/redis/8.12.2-1/manifest.json",
+    );
+  });
+
+  describe("docs", () => {
+    it("parses flat frontmatter and strips matching quotes", () => {
+      const parsed = parseFrontmatter(
+        '---\ntitle: "MySQL"\nsummary: It\'s a DB\n---\n## Body\n',
+      );
+      expect(parsed).toEqual({
+        data: { title: "MySQL", summary: "It's a DB" },
+        body: "## Body\n",
+      });
+      expect(parseFrontmatter("## no frontmatter")).toBeNull();
+    });
+
+    it("accepts a valid README", () => {
+      const result = checkDocs(plugDocs());
+      expect(result.problems).toEqual([]);
+      expect(result.frontmatter).toEqual({
+        title: "Redis",
+        summary: "Redis for local development.",
+      });
+    });
+
+    it("requires frontmatter with title and summary", () => {
+      expect(checkDocs(enc("## Overview\n")).problems[0]).toMatch(
+        /frontmatter/,
+      );
+      expect(checkDocs(enc("---\ntitle: X\n---\n")).problems).toEqual([
+        expect.stringMatching(/summary is required/),
+      ]);
+    });
+
+    it("rejects raw HTML and unclosed fences, allows them in code", () => {
+      const ok = checkDocs(
+        plugDocs(
+          "X",
+          "Run `fin plugs install <name>`.\n\n```html\n<div>\n```\n",
+        ),
+      );
+      expect(ok.problems).toEqual([]);
+      expect(
+        checkDocs(plugDocs("X", "Hi <script>x</script>\n")).problems,
+      ).toEqual([expect.stringMatching(/raw HTML/)]);
+      expect(checkDocs(plugDocs("X", "<!-- note -->\n")).problems).toEqual([
+        expect.stringMatching(/raw HTML/),
+      ]);
+      expect(checkDocs(plugDocs("X", "a < b and c > d\n")).problems).toEqual(
+        [],
+      );
+      expect(checkDocs(plugDocs("X", "```\nnever closed\n")).problems).toEqual([
+        expect.stringMatching(/never closed/),
+      ]);
+    });
+
+    it("rejects invalid UTF-8", () => {
+      expect(checkDocs(new Uint8Array([0xff, 0xfe])).problems).toEqual([
+        "docs are not valid UTF-8",
+      ]);
+    });
+  });
+
+  describe("manifest", () => {
+    it("accepts a generated manifest", () => {
+      const result = checkManifest(
+        plugManifest("redis", "8.12.2"),
+        "redis",
+        "8.12.2",
+      );
+      expect(result.problems).toEqual([]);
+      expect(result.manifest?.containers[0].container_name).toBe("fin_redis");
+    });
+
+    it("must match the upload's name and version", () => {
+      expect(
+        checkManifest(plugManifest("redis", "8.12.2"), "valkey", "8.12.3")
+          .problems,
+      ).toEqual([
+        "manifest name 'redis', expected 'valkey'",
+        "manifest version '8.12.2', expected '8.12.3'",
+      ]);
+    });
+
+    it("reports every malformed part at once", () => {
+      const bad = plugManifest("redis", "1.0.0", {
+        schema: 2,
+        type: "OTHER",
+        env: [{ name: "X" }],
+        commands: "nope",
+        containers: [{ service: "s", image: "i", ports: [1], volumes: [] }],
+      });
+      expect(checkManifest(bad, "redis", "1.0.0").problems).toEqual([
+        "manifest schema must be 1",
+        "manifest type must be one of APP, ASSET, GLOBAL",
+        "manifest env[0] is malformed",
+        "manifest commands must be an array of at most 200",
+        "manifest containers[0] is malformed",
+      ]);
+      expect(checkManifest(enc("{"), "redis", "1.0.0").problems).toEqual([
+        "manifest is not valid UTF-8 JSON",
+      ]);
+    });
   });
 });

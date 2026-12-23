@@ -95,9 +95,7 @@ describe("RegistryPlugList", () => {
 
   it("loads plugs, then each plug's versions, from the public API", async () => {
     const fetchImpl = fakeFetch();
-    render(
-      <RegistryPlugList fetchImpl={fetchImpl} documented={["postgres"]} />,
-    );
+    render(<RegistryPlugList fetchImpl={fetchImpl} />);
     scrollIntoView();
 
     const versions = await screen.findByLabelText("postgres versions");
@@ -106,7 +104,10 @@ describe("RegistryPlugList", () => {
       "href",
       expect.stringContaining("/docs/plugs/postgres"),
     );
-    expect(screen.queryByRole("link", { name: "django" })).toBeNull();
+    expect(screen.getByRole("link", { name: "django" })).toHaveProperty(
+      "href",
+      expect.stringContaining("/docs/plugs/django"),
+    );
     expect(vi.mocked(fetchImpl).mock.calls.map((c) => c[0])).toEqual([
       "/api/v1/plugs",
       "/api/v1/plugs/postgres",

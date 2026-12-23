@@ -27,17 +27,6 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    title: "Plug catalog",
-    items: [
-      { title: "Laravel", href: "/docs/plugs/laravel" },
-      { title: "Django", href: "/docs/plugs/django" },
-      { title: "MySQL", href: "/docs/plugs/mysql" },
-      { title: "PostgreSQL", href: "/docs/plugs/postgres" },
-      { title: "Redis", href: "/docs/plugs/redis" },
-      { title: "MinIO", href: "/docs/plugs/minio" },
-    ],
-  },
-  {
     title: "Reference",
     items: [
       { title: "Commands", href: "/docs/commands" },

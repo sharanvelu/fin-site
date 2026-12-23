@@ -128,3 +128,50 @@ export function fields(
     ...overrides,
   };
 }
+
+/** A valid plug README (frontmatter + a little Markdown). */
+export function plugDocs(title = "Redis", body = "## Overview\n\nA cache.\n") {
+  return new TextEncoder().encode(
+    `---\ntitle: ${title}\nsummary: ${title} for local development.\n---\n${body}`,
+  );
+}
+
+/** A valid generated manifest for `name` + `version` (schema 1). */
+export function plugManifest(
+  name: string,
+  version: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return new TextEncoder().encode(
+    JSON.stringify({
+      schema: 1,
+      name,
+      version,
+      type: "ASSET",
+      description: "test plug",
+      env: [
+        {
+          name: "REDIS_PORT",
+          required: false,
+          default: "6379",
+          choices: null,
+          type: "int",
+          description: "Host port.",
+        },
+      ],
+      commands: [{ name: "redis-cli", help: "Open a shell.", aliases: [] }],
+      containers: [
+        {
+          service: "redis",
+          container_name: "fin_redis",
+          image: `redis:${version}-alpine`,
+          ports: ["6379:6379/tcp"],
+          volumes: ["fin_redis_data:/data:rw"],
+          web_port: null,
+          workdir_mount: null,
+        },
+      ],
+      ...overrides,
+    }),
+  );
+}

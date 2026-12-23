@@ -154,7 +154,7 @@ export default function EnvironmentPage() {
 
       <Pager
         prev={{ title: "Plugs", href: "/docs/plugs" }}
-        next={{ title: "Laravel plug", href: "/docs/plugs/laravel" }}
+        next={{ title: "Commands", href: "/docs/commands" }}
       />
     </>
   );

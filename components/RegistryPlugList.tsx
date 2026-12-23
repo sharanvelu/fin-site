@@ -35,11 +35,8 @@ async function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
 }
 
 export function RegistryPlugList({
-  documented = [],
   fetchImpl = fetch,
 }: {
-  /** Plugs with a docs page at /docs/plugs/<name>. */
-  documented?: string[];
   /** Injected in tests. */
   fetchImpl?: typeof fetch;
 }) {
@@ -176,16 +173,12 @@ export function RegistryPlugList({
                 className="border-b border-border-soft last:border-0 hover:bg-panel/30"
               >
                 <td className="px-4 py-2.5 align-top">
-                  {documented.includes(p.name) ? (
-                    <Link
-                      href={`/docs/plugs/${p.name}`}
-                      className="font-mono text-accent hover:underline"
-                    >
-                      {p.name}
-                    </Link>
-                  ) : (
-                    <span className="font-mono text-fg">{p.name}</span>
-                  )}
+                  <Link
+                    href={`/docs/plugs/${p.name}`}
+                    className="font-mono text-accent hover:underline"
+                  >
+                    {p.name}
+                  </Link>
                 </td>
                 <td className="px-4 py-2.5 align-top">
                   <span

@@ -10,7 +10,6 @@ import {
 } from "@/components/Prose";
 import { CodeBlock } from "@/components/CodeBlock";
 import { RegistryPlugList } from "@/components/RegistryPlugList";
-import { PLUGS } from "@/lib/plugs";
 
 export const metadata: Metadata = {
   title: "Plugs",
@@ -125,10 +124,11 @@ fin plugs uninstall <name>     # remove an installed plug`}
       <P>
         Every plug in the registry with its installable versions (newest first),
         loaded live from the public API (<Code>GET /api/v1/plugs</Code>). Click
-        a version to download that plug file; plugs with a docs page link to
-        their commands, env vars, and connection details.
+        a version to download that plug file, or a plug&apos;s name for its docs
+        — commands, env vars, containers and connection details, for every
+        published version, straight from the registry.
       </P>
-      <RegistryPlugList documented={PLUGS.map((p) => p.slug)} />
+      <RegistryPlugList />
 
       <Pager
         prev={{ title: "How it works", href: "/docs/how-it-works" }}

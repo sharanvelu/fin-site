@@ -89,7 +89,7 @@ function sha256Hex(data: Uint8Array): string {
  *  1. check the file declares the name + version and matches any sha256;
  *  2. find-or-create the plug; an already-published identical version is a
  *     no-op ("unchanged"), different bytes or a version lower than the newest
- *     published one are rejected (409);
+ *     published one are rejected (409) unless the upload is a backfill;
  *  3. reserve the version as `pending`, upload the file, then mark it
  *     `published` (refreshing the plug's metadata when it is the newest).
  * A failed upload leaves an invisible `pending` row; retrying is safe.
@@ -138,7 +138,7 @@ export async function publishVersion(
     }
     const newest = await newestPublishedVersion(plug.id);
     throw conflict(
-      `${name} ${version} is lower than the released ${newest?.version ?? "version"}; versions must only increase`,
+      `${name} ${version} is lower than the released ${newest?.version ?? "version"}; versions must only increase (publish older versions with backfill=true)`,
     );
   };
 
@@ -154,6 +154,7 @@ export async function publishVersion(
     sha256,
     sizeBytes: file.byteLength,
     publishedBy,
+    allowLower: fields.backfill,
   });
   if (!reserved) return explainRejection();
 

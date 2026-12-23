@@ -86,6 +86,34 @@ describe("registry (PGlite)", () => {
       expect(error.message).toContain("lower than the released 8.12.2-1");
     });
 
+    it("backfills an older version without moving latest or metadata", async () => {
+      await publish("redis", "8.12.2", { description: "newest" });
+      const result = await publish("redis", "7.4.12", {
+        description: "older",
+        backfill: true,
+      });
+      expect(result.status).toBe("created");
+      expect((await store_.findPlug("redis"))?.description).toBe("newest");
+      const detail = await registry.getPlugDetail("redis", false);
+      expect(detail.latestVersion).toBe("8.12.2");
+      expect(detail.versions.map((v) => v.version)).toEqual([
+        "8.12.2",
+        "7.4.12",
+      ]);
+      expect(
+        (await publish("redis", "7.4.12", { backfill: true })).status,
+      ).toBe("unchanged");
+      const changed = await rejection(
+        publish(
+          "redis",
+          "7.4.12",
+          { backfill: true },
+          plugSource("redis", "7.4.12", " # x"),
+        ),
+      );
+      expect(changed.status).toBe(409);
+    });
+
     it("rejects files that declare another name or version, or a wrong sha256", async () => {
       expect(
         (

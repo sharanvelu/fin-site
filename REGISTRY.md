@@ -37,23 +37,29 @@ should check the downloaded file against `sha256`.
 `client_id:client_secret` (an API client created at `/ap/clients`), with a
 `multipart/form-data` body:
 
-| Field         |                                                                                |
-| ------------- | ------------------------------------------------------------------------------ |
-| `version`     | dotted numbers + optional `-N` revision; must equal the file's `version = "…"` |
-| `type`        | `APP` \| `ASSET` \| `GLOBAL`                                                   |
-| `description` | 1–500 characters                                                               |
-| `commands`    | JSON array of command names (or repeated fields)                               |
-| `sha256`      | optional; must match the file                                                  |
-| `file`        | `<name>.py`, declaring `name = "<name>"`                                       |
+| Field         |                                                                                 |
+| ------------- | ------------------------------------------------------------------------------- |
+| `version`     | dotted numbers + optional `-N` revision; must equal the file's `version = "…"`  |
+| `type`        | `APP` \| `ASSET` \| `GLOBAL`                                                    |
+| `description` | 1–500 characters                                                                |
+| `commands`    | JSON array of command names (or repeated fields)                                |
+| `sha256`      | optional; must match the file                                                   |
+| `backfill`    | optional `true`/`false`; `true` allows a version below the newest published one |
+| `file`        | `<name>.py`, declaring `name = "<name>"`                                        |
 
 `201` published · `200` the identical version is already published
 (idempotent) · `400` invalid · `401` bad credentials · `409` the version
-exists with different bytes, or is lower than the newest published one ·
-`429` rate-limited.
+exists with different bytes, or is lower than the newest published one
+(without `backfill`) · `429` rate-limited.
+
+**Backfill** publishes an older line (e.g. `postgres` 17.12 after 19.0). It
+lifts only the only-increase rule: the version is still immutable, `latest`
+and the plug's metadata still come from the newest version, and the audit
+entry records `backfill: true`.
 
 **Flow** (`lib/registry.ts`): find-or-create the plug; reserve the version as
 `pending` in one atomic statement that refuses a published version or a
-lower-than-published one; upload the file; then mark it `published` and — if
+lower-than-published one (unless backfilling); upload the file; then mark it `published` and — if
 it is now the newest installable version — refresh the plug's metadata, in
 one transaction. A failed upload leaves an invisible `pending` row that the
 next identical publish completes. The Neon HTTP driver has no interactive

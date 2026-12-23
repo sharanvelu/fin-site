@@ -110,6 +110,7 @@ export function fields(
     description: string;
     commands: string[];
     sha256: string;
+    backfill: boolean;
   }> = {},
 ) {
   return {
@@ -117,6 +118,7 @@ export function fields(
     type: "ASSET" as const,
     description: `test ${version}`,
     commands: [] as string[],
+    backfill: false,
     ...overrides,
   };
 }

@@ -34,7 +34,8 @@ export async function GET(request: Request, ctx: Ctx) {
  * POST /api/v1/plugs/{name}/versions — publish a version (private).
  * Auth: HTTP Basic client_id:client_secret (an API client from /ap/clients).
  * Body: multipart/form-data — version, type, description, commands, file,
- * optional sha256. 201 published · 200 identical version already published ·
+ * optional sha256, optional backfill=true (publish a version below the
+ * newest; never changes latest). 201 published · 200 identical version already published ·
  * 400 invalid · 401 bad credentials · 409 changed or lower version · 429.
  */
 export async function POST(request: Request, ctx: Ctx) {
@@ -52,6 +53,7 @@ export async function POST(request: Request, ctx: Ctx) {
     );
     client.audit.metadata = {
       result: result.status,
+      backfill: fields.backfill,
       sha256: result.version.sha256,
       size: result.version.size_bytes,
     };

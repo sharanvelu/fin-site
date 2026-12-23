@@ -38,6 +38,11 @@ export type UploadFields = {
   description: string;
   commands: string[];
   sha256?: string;
+  /**
+   * Publish an older version below the newest one (e.g. a past image line).
+   * It never moves `latest` or the plug's metadata; versions stay immutable.
+   */
+  backfill: boolean;
 };
 
 export type FieldErrors = Partial<Record<keyof UploadFields, string>>;
@@ -52,6 +57,7 @@ export function validateUploadFields(raw: {
   description: unknown;
   commands: unknown[];
   sha256: unknown;
+  backfill?: unknown;
 }): { ok: true; fields: UploadFields } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
 
@@ -100,6 +106,9 @@ export function validateUploadFields(raw: {
     if (!SHA256_RE.test(sha256)) errors.sha256 = "must be 64 hex characters";
   }
 
+  const backfill = parseFlag(raw.backfill);
+  if (backfill === null) errors.backfill = "must be true or false";
+
   if (Object.keys(errors).length) return { ok: false, errors };
   return {
     ok: true,
@@ -109,8 +118,19 @@ export function validateUploadFields(raw: {
       description,
       commands: commandList!,
       sha256,
+      backfill: backfill!,
     },
   };
+}
+
+/** An optional boolean form field: absent/empty is false; null if invalid. */
+function parseFlag(value: unknown): boolean | null {
+  if (value === null || value === undefined) return false;
+  if (typeof value !== "string") return null;
+  const v = value.trim().toLowerCase();
+  if (v === "" || v === "0" || v === "false") return false;
+  if (v === "1" || v === "true") return true;
+  return null;
 }
 
 /** A plug class attribute: `    name = "redis"`. */

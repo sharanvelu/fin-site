@@ -127,7 +127,7 @@ export const COMMAND_GROUPS: CommandGroup[] = [
   {
     group: "Plugs",
     blurb:
-      "Discover, install and version plugs. Catalog plugs come from the plug registry (FIN_PLUGS_REGISTRY_URL); every replaced plug file is kept in ~/.fin/plug-history (last 10 per plug) so it can be rolled back.",
+      "Discover, install and version plugs. Catalog plugs come from the plug registry (FIN_PLUGS_REGISTRY_URL). Each installed plug is a folder, ~/.fin/plugs/<name>/ holding <name>.py and its README.md; every replaced plug file is kept with its README in ~/.fin/plug-history (last 10 per plug) so it can be rolled back.",
     commands: [
       {
         name: "plugs list",
@@ -136,8 +136,8 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       },
       {
         name: "plugs info",
-        args: "<name>",
-        desc: "Show one installed plug's metadata, path and version history.",
+        args: "<name> [--version=X]",
+        desc: "Show a plug's docs (overview, usage, env vars, commands, containers). The installed version's come offline from the README in its folder, with the tables built from the installed plug, plus its path and rollback history; another version (--version=X) or a plug that isn't installed is read from the registry.",
       },
       {
         name: "plugs search",
@@ -147,22 +147,22 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       {
         name: "plugs install",
         args: "<name|git-url> [--version=X]",
-        desc: "Install a plug by registry name (e.g. laravel) — the latest version, or a specific one with --version — or from a git URL. Downloads are checksum-verified.",
+        desc: "Install a plug by registry name (e.g. laravel) — the latest version, or a specific one with --version — or from a git URL whose repo holds one plug folder, <name>/<name>.py at its root or under plugs/. Downloads are checksum-verified.",
       },
       {
         name: "plugs update",
         args: "[name] [--version=X]",
-        desc: "Update a catalog plug to the latest version (or move it to --version, up or down). With no name, updates every catalog plug.",
+        desc: "Update a catalog plug to the latest version (or move it to --version, up or down). With no name, updates every catalog plug, skipping dev-linked ones (a dev-linked plug named explicitly is refused).",
       },
       {
         name: "plugs rollback",
         args: "<name> [--version=X]",
-        desc: "Restore the plug file replaced most recently (works offline and for git plugs), or install registry version X with --version.",
+        desc: "Restore the plug file (and its README) replaced most recently (works offline and for git plugs), or install registry version X with --version. Refuses dev-linked plugs.",
       },
       {
         name: "plugs uninstall",
         args: "<name>",
-        desc: "Remove an installed plug from disk.",
+        desc: "Remove an installed plug's folder (file and README) and its rollback history. For a dev-linked folder, only the link is removed.",
       },
     ],
   },

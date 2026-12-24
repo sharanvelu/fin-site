@@ -126,9 +126,10 @@ export default function InstallationPage() {
       <Callout kind="info" title="Plugs are not bundled in the binary">
         A full install is two pieces: the <Code>fin</Code> binary on your PATH{" "}
         <em>and</em> plugs in <Code>~/.fin/plugs</Code>. Plugs stay as plain{" "}
-        <Code>.py</Code> files loaded at runtime — install them from the plug
-        registry with <Code>fin plugs install &lt;name&gt;</Code>, or accept the
-        prompt when <Code>fin up</Code> finds one missing.
+        <Code>.py</Code> files loaded at runtime, one folder per plug (the file
+        and its README) — install them from the plug registry with{" "}
+        <Code>fin plugs install &lt;name&gt;</Code>, or accept the prompt when{" "}
+        <Code>fin up</Code> finds one missing.
       </Callout>
 
       <H2 id="installer-overrides">Installer overrides</H2>
@@ -205,13 +206,28 @@ fin --help`}
       <P>
         Plugs always load from the fixed <Code>~/.fin/plugs</Code> directory (
         <Code>PLUGS_DIR</Code> is not configurable independently of{" "}
-        <Code>FIN_DATA_DIR</Code>). Point it at your plugs checkout once:
+        <Code>FIN_DATA_DIR</Code>). In a <Code>fin-plugs</Code> checkout, link
+        its plug folders in once:
       </P>
       <CodeBlock
         lang="bash"
         prompt
-        code={`ln -s <fin-plugs repo>/plugs ~/.fin/plugs`}
+        code={`cd <fin-plugs checkout>
+python3 scripts/dev_link.py            # ~/.fin/plugs/<name> -> plugs/<name>
+python3 scripts/dev_link.py --remove   # undo: remove the links into the checkout`}
       />
+      <P>
+        Each plug folder is symlinked into <Code>~/.fin/plugs</Code>, so edits
+        to a plug or its README take effect immediately (rerun the script after
+        adding a plug); a plug already installed under the same name is left
+        alone unless you pass <Code>--force</Code>.{" "}
+        <Code>fin plugs update</Code> and <Code>rollback</Code> refuse linked
+        plugs — switch versions with git in the checkout — and{" "}
+        <Code>fin plugs uninstall</Code> removes only the link. An old
+        whole-directory link (
+        <Code>~/.fin/plugs -&gt; &lt;checkout&gt;/plugs</Code>) is replaced by
+        per-plug links.
+      </P>
 
       <Callout kind="warn" title="fin: command not found">
         If the installer&apos;s chosen bin directory isn&apos;t on your PATH,

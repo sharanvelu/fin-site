@@ -22,7 +22,7 @@ export default function PlugsPage() {
     <>
       <PageHeader
         title="Plugs"
-        lead="A plug is a single Python file that extends Fin. Plugs describe containers and contribute commands — but they never touch Docker themselves."
+        lead="A plug is a single Python file that extends Fin, kept in its own folder with its README. Plugs describe containers and contribute commands — but they never touch Docker themselves."
       />
 
       <H2 id="types">The three plug types</H2>
@@ -46,13 +46,15 @@ export default function PlugsPage() {
 
       <H2 id="layout">Directory layout</H2>
       <P>
-        Plugs live as flat <Code>.py</Code> files directly under the plugs
-        directory — the plug&apos;s type comes from the class&apos;s{" "}
-        <Code>plug_type</Code> attribute, not from where the file sits:
+        Each plug lives in its own folder under the plugs directory, named after
+        the plug — the plug&apos;s type comes from the class&apos;s{" "}
+        <Code>plug_type</Code> attribute, not from where the folder sits:
       </P>
       <CodeBlock
         code={`<PLUGS_DIR>/
-  <name>.py                   # one FinPlug subclass; filename == plug name`}
+  <name>/
+    <name>.py                 # one FinPlug subclass; folder == file == plug name
+    README.md                 # the plug's docs (fin plugs info)`}
       />
       <P>
         <Code>PLUGS_DIR</Code> is fixed at <Code>~/.fin/plugs</Code> (it moves
@@ -60,7 +62,11 @@ export default function PlugsPage() {
         finds the single class that subclasses <Code>FinPlug</Code> (
         <strong>only</strong> <Code>FinPlug</Code> subclasses count),
         instantiates it, and calls <Code>setup()</Code>. A bad plug logs a
-        warning and is skipped — it never crashes Fin.
+        warning and is skipped — it never crashes Fin. Only{" "}
+        <Code>&lt;name&gt;/&lt;name&gt;.py</Code> is imported; a folder without
+        it is skipped with a warning. Flat <Code>&lt;name&gt;.py</Code> files
+        left by an older Fin are moved into their folders automatically on the
+        next load.
       </P>
 
       <Callout kind="tip" title="Plugs are declarative">
@@ -74,8 +80,9 @@ export default function PlugsPage() {
       <P>
         Plugs are <strong>not</strong> embedded in the <Code>fin</Code> binary —
         they stay as plain <Code>.py</Code> files loaded at runtime, installed
-        into <Code>~/.fin/plugs</Code> from the <strong>plug registry</strong>,
-        where the <Code>fin-plugs</Code> repo publishes every plug version.{" "}
+        with their README into a folder per plug under <Code>~/.fin/plugs</Code>{" "}
+        from the <strong>plug registry</strong>, where the{" "}
+        <Code>fin-plugs</Code> repo publishes every plug version.{" "}
         <Code>fin plugs search</Code> and{" "}
         <Code>fin plugs install &lt;name&gt;</Code> use the registry&apos;s
         public API over plain HTTPS, and every download is checked against the
@@ -99,16 +106,27 @@ fin plugs search <query>       # search the plug registry (with versions)
 fin plugs install <name>       # install the latest (or a git URL)
 fin plugs install postgres --version=17.12   # install a specific version
 fin plugs update [name]        # update to the latest (or --version=X)
-fin plugs rollback <name>      # restore the file an update replaced
+fin plugs rollback <name>      # restore the plug (and README) an update replaced
 fin plugs uninstall <name>     # remove an installed plug`}
       />
       <P>
         A local SQLite index at <Code>~/.fin/registry.db</Code> caches
         installed-plug metadata for fast lookups; it refreshes automatically
         whenever you list plugs. Every plug file that an install, update or
-        rollback replaces is kept in <Code>~/.fin/plug-history</Code> (the last
-        10 per plug), so <Code>fin plugs rollback</Code> works offline and for
-        git-installed plugs too.
+        rollback replaces is kept with its README in{" "}
+        <Code>~/.fin/plug-history</Code> (the last 10 per plug), so{" "}
+        <Code>fin plugs rollback</Code> works offline and for git-installed
+        plugs too.
+      </P>
+      <P>
+        <Code>fin plugs info &lt;name&gt;</Code> reads the installed
+        version&apos;s README from the plug&apos;s folder, with the env-var,
+        command and container tables built from the installed plug, so it works
+        offline; <Code>--version=X</Code> or a plug that isn&apos;t installed is
+        read from the registry. <Code>fin plugs install &lt;git-url&gt;</Code>{" "}
+        expects the same layout: the repo must hold exactly one plug folder,{" "}
+        <Code>&lt;name&gt;/&lt;name&gt;.py</Code> at its root or under{" "}
+        <Code>plugs/</Code>, and the README beside it is installed too.
       </P>
 
       <Callout kind="tip" title="fin up installs missing plugs for you">

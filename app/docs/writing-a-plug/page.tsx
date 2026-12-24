@@ -12,7 +12,8 @@ import { CodeBlock } from "@/components/CodeBlock";
 
 export const metadata: Metadata = {
   title: "Writing a plug",
-  description: "Author your own Fin plug — minimal ASSET and APP examples.",
+  description:
+    "Author your own Fin plug — folder layout, README, minimal ASSET and APP examples, and developing against a checkout.",
 };
 
 const ASSET_PLUG = `from __future__ import annotations
@@ -86,15 +87,19 @@ export default function WritingAPlugPage() {
     <>
       <PageHeader
         title="Writing a plug"
-        lead="A plug is a single Python file in the plugs directory — its type is declared by the class's plug_type attribute, not by where the file sits. Only classes that subclass FinPlug count — the loader finds them, instantiates, and calls setup()."
+        lead="A plug is a folder in the plugs directory holding one Python file and its README — its type is declared by the class's plug_type attribute, not by where the folder sits. Only classes that subclass FinPlug count — the loader finds them, instantiates, and calls setup()."
       />
 
       <H2 id="asset">Minimal ASSET plug</H2>
       <P>
-        <Code>&lt;PLUGS_DIR&gt;/memcached.py</Code> — a shared service container
-        with a fixed name:
+        <Code>&lt;PLUGS_DIR&gt;/memcached/memcached.py</Code> — a shared service
+        container with a fixed name:
       </P>
-      <CodeBlock filename="memcached.py" lang="python" code={ASSET_PLUG} />
+      <CodeBlock
+        filename="memcached/memcached.py"
+        lang="python"
+        code={ASSET_PLUG}
+      />
       <P>
         Enable it to auto-start with <Code>fin config enable memcached</Code>,
         or list it in <Code>FIN_PLUGS</Code>.
@@ -102,10 +107,53 @@ export default function WritingAPlugPage() {
 
       <H2 id="app">Minimal APP plug</H2>
       <P>
-        <Code>&lt;PLUGS_DIR&gt;/static.py</Code> — a primary container with a
-        command:
+        <Code>&lt;PLUGS_DIR&gt;/static/static.py</Code> — a primary container
+        with a command:
       </P>
-      <CodeBlock filename="static.py" lang="python" code={APP_PLUG} />
+      <CodeBlock filename="static/static.py" lang="python" code={APP_PLUG} />
+
+      <H2 id="layout">Layout and README</H2>
+      <P>
+        A plug is a folder named after the plug, holding the plug file and its
+        docs. Folder, file and the class&apos;s <Code>name</Code> must all
+        match:
+      </P>
+      <CodeBlock
+        code={`memcached/
+  memcached.py    # one FinPlug subclass, name = "memcached"
+  README.md       # docs: fin plugs info, and the plug's page on this site`}
+      />
+      <P>
+        The README starts with a <Code>---</Code> frontmatter holding{" "}
+        <Code>title</Code> (at most 100 characters) and <Code>summary</Code> (at
+        most 500), followed by Markdown: <Code>##</Code>/<Code>###</Code>{" "}
+        headings, paragraphs, <strong>bold</strong>, inline code,{" "}
+        <Code>https://</Code>, <Code>/docs/…</Code> or <Code>#anchor</Code>{" "}
+        links, <Code>-</Code> lists, fenced code (with an optional{" "}
+        <Code>filename=</Code>), pipe tables, and <Code>&gt; [!NOTE]</Code> /{" "}
+        <Code>[!TIP]</Code> / <Code>[!WARNING]</Code> callouts. No raw HTML.
+        Don&apos;t hand-write env-var, command or container tables — they are
+        generated from the plug itself.
+      </P>
+      <CodeBlock
+        filename="memcached/README.md"
+        lang="markdown"
+        code={`---
+title: Memcached
+summary: A shared Memcached container for your projects.
+---
+
+## Usage
+
+Add it to your project's \`.env\`:
+
+\`\`\`dotenv filename=.env
+FIN_PLUGS=memcached
+\`\`\`
+
+> [!TIP] Shared
+> Every project talks to the same fin_memcached container.`}
+      />
 
       <H2 id="anatomy">Anatomy</H2>
       <H3>primary_spec(env)</H3>
@@ -147,7 +195,29 @@ export default function WritingAPlugPage() {
       <Callout kind="tip" title="Auto-discovery">
         After adding a plug, <Code>fin plugs list</Code> re-scans the directory
         and refreshes the SQLite registry automatically — no registration step.
+        Working in a <Code>fin-plugs</Code> checkout, rerun{" "}
+        <Code>python3 scripts/dev_link.py</Code> to link a new plug folder.
       </Callout>
+
+      <H2 id="checkout">Developing against a checkout</H2>
+      <P>
+        In a <Code>fin-plugs</Code> checkout, link every plug folder into{" "}
+        <Code>~/.fin/plugs</Code> so edits to a plug or its README take effect
+        immediately:
+      </P>
+      <CodeBlock
+        lang="bash"
+        prompt
+        code={`python3 scripts/dev_link.py            # link each plugs/<name> folder
+python3 scripts/dev_link.py --remove   # remove the links again`}
+      />
+      <P>
+        To share a plug without the registry, push it to a git repo in the same
+        layout — one <Code>&lt;name&gt;/&lt;name&gt;.py</Code> folder at the
+        root or under <Code>plugs/</Code> — and install it with{" "}
+        <Code>fin plugs install &lt;git-url&gt;</Code>; the README beside it is
+        installed with it.
+      </P>
 
       <Pager
         prev={{ title: "Commands", href: "/docs/commands" }}

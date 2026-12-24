@@ -59,14 +59,16 @@ export default function TroubleshootingPage() {
           &quot;App plug &apos;&lt;name&gt;&apos; is not installed.&quot;
         </Code>
         ), check <Code>fin plugs list</Code> and confirm the plug file exists in
-        your plugs dir (<Code>~/.fin/plugs/&lt;name&gt;.py</Code>).
+        your plugs dir (<Code>~/.fin/plugs/&lt;name&gt;/&lt;name&gt;.py</Code>
+        ).
       </P>
 
       <H2 id="registry">Could not reach the plug registry</H2>
       <P>
-        <Code>fin plugs search</Code>, <Code>install</Code>, <Code>update</Code>{" "}
-        and <Code>rollback --version</Code> talk to the plug registry at{" "}
-        <Code>https://fin.sharan.dev</Code> (override with{" "}
+        <Code>fin plugs search</Code>, <Code>install</Code>, <Code>update</Code>
+        , <Code>rollback --version</Code> and <Code>info</Code> (for another
+        version, or a plug that isn&apos;t installed) talk to the plug registry
+        at <Code>https://fin.sharan.dev</Code> (override with{" "}
         <Code>FIN_PLUGS_REGISTRY_URL</Code>). A <Code>Network Error</Code> panel
         means the registry could not be reached or answered with an HTTP error —
         check your connection and retry; HTTP <Code>429</Code> means too many
@@ -103,12 +105,60 @@ export default function TroubleshootingPage() {
       <H2 id="rollback">A plug update broke something</H2>
       <P>
         Every plug file that <Code>fin plugs update</Code>, <Code>install</Code>{" "}
-        or <Code>rollback</Code> replaces is kept in{" "}
+        or <Code>rollback</Code> replaces is kept with its README in{" "}
         <Code>~/.fin/plug-history</Code> (the last 10 per plug). Run{" "}
         <Code>fin plugs rollback &lt;name&gt;</Code> to restore the previous
-        file — it works offline — or pin a registry version with{" "}
+        file with its README — it works offline — or pin a registry version with{" "}
         <Code>fin plugs rollback &lt;name&gt; --version=X</Code>.{" "}
         <Code>fin plugs info &lt;name&gt;</Code> lists the versions kept.
+      </P>
+
+      <H2 id="dev-plugs">Development Plugs Directory</H2>
+      <P>
+        <Code>
+          &quot;&lt;path&gt; is a symlink to &lt;checkout&gt; (a development
+          checkout); Fin won&apos;t overwrite plug files there. Switch plug
+          versions with git in that checkout instead.&quot;
+        </Code>{" "}
+        — <Code>fin plugs update</Code> and <Code>rollback</Code> refuse a plug
+        linked in from a <Code>fin-plugs</Code> checkout (by{" "}
+        <Code>scripts/dev_link.py</Code>), and refuse every plug while{" "}
+        <Code>~/.fin/plugs</Code> itself is a symlink to one. Change the
+        plug&apos;s version with git in the checkout, or run{" "}
+        <Code>python3 scripts/dev_link.py --remove</Code> there and install from
+        the registry. <Code>fin plugs update</Code> with no name just skips
+        linked plugs.
+      </P>
+
+      <H2 id="no-plug-found">No loadable Fin plug found</H2>
+      <P>
+        <Code>
+          &quot;No loadable Fin plug found in &lt;url&gt; (looked for
+          &lt;name&gt;/&lt;name&gt;.py at the repo root and under plugs/).&quot;
+        </Code>{" "}
+        — <Code>fin plugs install &lt;git-url&gt;</Code> needs the repo to hold
+        exactly one plug folder, <Code>&lt;name&gt;/&lt;name&gt;.py</Code> (with
+        its <Code>README.md</Code>), at its root or under <Code>plugs/</Code>,
+        and the plug&apos;s declared <Code>name</Code> must match the folder.
+        Repos in the old flat layout get an <Code>Invalid Plug</Code> panel with
+        the hint{" "}
+        <Code>
+          &quot;Flat &lt;name&gt;.py files are no longer supported: move the
+          plug into its own folder, &lt;name&gt;/&lt;name&gt;.py.&quot;
+        </Code>
+      </P>
+
+      <H2 id="flat-layout">Plug file in the old flat layout</H2>
+      <P>
+        <Code>
+          &quot;Plug file ~/.fin/plugs/&lt;name&gt;.py is in the old flat layout
+          but ~/.fin/plugs/&lt;name&gt; already exists — remove one of
+          them.&quot;
+        </Code>{" "}
+        — on load, Fin moves flat <Code>~/.fin/plugs/&lt;name&gt;.py</Code>{" "}
+        files from an older Fin into <Code>&lt;name&gt;/</Code> folders. If the
+        folder already exists, the flat file is left in place with this warning;
+        delete whichever copy you don&apos;t want.
       </P>
 
       <H2 id="image-pull">Image Pull Failed</H2>

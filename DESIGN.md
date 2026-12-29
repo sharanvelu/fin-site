@@ -52,7 +52,7 @@ built, why it is built that way, and the conventions that keep it consistent.
 | Framework  | **Next.js 16**, App Router   | Turbopack is the default bundler in Next 16 (dev and build).                                                                                              |
 | UI runtime | **React 19.2**               | Server Components by default; `"use client"` only where needed.                                                                                           |
 | Styling    | **Tailwind CSS v4**          | CSS-first config via `@theme` in `app/globals.css`. There is **no `tailwind.config.js`**. Wired through `postcss.config.mjs` with `@tailwindcss/postcss`. |
-| Language   | **TypeScript** (strict)      | `tsconfig.json`, path alias `@/*` → repo root.                                                                                                            |
+| Language   | **TypeScript 7** (strict)    | `tsconfig.json`, path alias `@/*` → repo root. Linted with **Oxlint** (`.oxlintrc.json`).                                                                 |
 | Fonts      | **Geist** + **Geist Mono**   | Loaded with `next/font/google` in `app/layout.tsx`, exposed as CSS vars `--font-geist-sans` / `--font-geist-mono`.                                        |
 | Auth       | **OIDC** via `openid-client` | Authorization Code + PKCE against a configurable identity provider; DB-backed sessions; roles `admin` / `editor` / `member`. Admin panel only.            |
 | Database   | **NeonDB** (Postgres)        | `@neondatabase/serverless` tagged-template client in `lib/db.ts`. Used by feedback, the admin panel, and the plug registry.                               |

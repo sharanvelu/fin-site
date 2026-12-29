@@ -1,5 +1,5 @@
 # Formatting + lint for every PR — CHECK-ONLY: CI never rewrites code.
-# Developers fix locally with `npm run format` / `npx eslint . --fix`.
+# Developers fix locally with `npm run format` / `npx oxlint --fix`.
 #
 # Required status check: "Code Style Gate" (only the gate — the style job is
 # path-filtered and may legitimately be skipped).
@@ -53,14 +53,14 @@ jobs:
               - 'next.config.ts'
               - 'postcss.config.mjs'
               - 'vitest.config.mts'
-              - 'eslint.config.mjs'
+              - '.oxlintrc.json'
               - '.prettierrc.json'
               - '.prettierignore'
               - '.github/workflows/code-style.yml'
               - '.github/actions/setup/**'
 
   style:
-    name: eslint + prettier check
+    name: oxlint + prettier check
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
@@ -74,8 +74,8 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - name: eslint
-        run: npx eslint .
+      - name: oxlint
+        run: npx oxlint
 
       - name: prettier --check
         run: npx prettier --check .

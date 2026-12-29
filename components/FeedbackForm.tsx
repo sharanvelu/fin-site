@@ -129,6 +129,7 @@ export function FeedbackForm() {
           We read everything that comes through here. If you left an email,
           we&apos;ll follow up when there&apos;s news.
         </p>
+        {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- full reload resets the form state */}
         <a
           href="/feedback"
           className="mt-6 inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-bg transition hover:bg-accent-strong"

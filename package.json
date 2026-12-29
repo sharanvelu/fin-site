@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
@@ -32,12 +32,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
-    "eslint": "^10.17.0",
-    "eslint-config-next": "^16.5.3",
     "jsdom": "^31.3.0",
+    "oxlint": "^1.100.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4",
-    "typescript": "~6.0.3",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2"
   }
 }

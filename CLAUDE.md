@@ -15,10 +15,12 @@ Storage).
 
 ## Most important conventions
 
-- **Next.js 16 + React 19 + Tailwind v4 — not the versions in your training
-  data.** Read `node_modules/next/dist/docs/` before writing framework code.
-  Turbopack is the default bundler. Tailwind v4 is CSS-first via `@theme` in
-  `app/globals.css` — **there is no `tailwind.config.js`**.
+- **Next.js 16 + React 19 + Tailwind v4 + TypeScript 7 — not the versions in
+  your training data.** Read `node_modules/next/dist/docs/` before writing
+  framework code. Turbopack is the default bundler. Tailwind v4 is CSS-first via `@theme` in
+  `app/globals.css` — **there is no `tailwind.config.js`**. TypeScript 7 is the
+  native (Go) compiler with no JS compiler API, so linting is **Oxlint**
+  (`.oxlintrc.json`), not ESLint — don't add ESLint or `typescript-eslint`.
 - **Content-driven.** Commands, env vars, sidebar nav, and landing highlights all
   live in `lib/content.ts`. Edit that, not the pages, to change content.
 - **Style with theme-token utilities** (`bg-panel`, `text-accent`,
@@ -62,7 +64,7 @@ Storage).
 npm run dev        # Turbopack dev server at http://localhost:3000
 npm run build      # production build (docs prerendered)
 npm run start      # serve the production build
-npm run lint       # eslint
+npm run lint       # oxlint (config: .oxlintrc.json)
 npm run typecheck  # tsc --noEmit
 npm test           # vitest
 npm run db:setup   # create feedback/users/session + registry tables (needs .env)

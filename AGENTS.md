@@ -6,8 +6,8 @@ how they are _rendered_ here — the CLI lives in the parent repo.
 
 ## ⚠️ This is NOT the Next.js you know
 
-This project is **Next.js 16** with **React 19** and **Tailwind
-CSS v4**. APIs, conventions, and file structure differ from older training data,
+This project is **Next.js 16** with **React 19**, **Tailwind
+CSS v4** and **TypeScript 7**. APIs, conventions, and file structure differ from older training data,
 and several things you may "remember" are deprecated or changed.
 
 **Before writing any framework code, read the bundled docs** — they ship with the
@@ -33,6 +33,13 @@ Two things that bite agents most:
 - **Tailwind v4 has no `tailwind.config.js`.** Configuration is CSS-first in
   `app/globals.css` under `@theme { … }`, wired via `postcss.config.mjs`
   (`@tailwindcss/postcss`). Do not create a `tailwind.config.*` file.
+- **TypeScript 7 has no JavaScript compiler API.** `tsc` is the native (Go)
+  compiler; `next build` type-checks by running the `tsc` CLI (the default —
+  don't set `experimental.useTypeScriptCli: false`). Anything built on the TS
+  JS API — ESLint's `typescript-eslint` / `eslint-config-next` included — will
+  not load, so linting is **Oxlint** (`.oxlintrc.json`: the Next core-web-vitals
+  - TypeScript rule set, React Compiler rules included). Suppress with
+    `// oxlint-disable-next-line <plugin>/<rule> -- reason`.
 
 ## Project layout
 
@@ -86,6 +93,7 @@ scripts/schema.mjs        # all DDL (core + registry), shared by db:setup and th
 scripts/db-setup.mjs      # `npm run db:setup` — applies scripts/schema.mjs
 tests/                    # vitest
 next.config.ts            # empty (defaults)
+.oxlintrc.json            # Oxlint rules (replaces ESLint)
 postcss.config.mjs        # Tailwind v4 via @tailwindcss/postcss
 tsconfig.json             # strict; path alias @/* -> repo root
 ```
@@ -243,7 +251,7 @@ npm install
 npm run dev        # Turbopack dev server at http://localhost:3000
 npm run build      # production build (docs prerendered, /ap dynamic)
 npm run start      # serve the production build
-npm run lint       # eslint
+npm run lint       # oxlint (npx oxlint --fix to autofix)
 npm run typecheck  # tsc --noEmit
 npm test           # vitest run (npm run test:watch to watch)
 npm run format     # prettier --write (format:check to verify)
